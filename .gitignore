@@ -1,0 +1,22 @@
+# Node Modules & bun.lock
+bun.lock
+bun.lockb
+node_modules/
+node_modules/**/
+
+cert/
+cert/**/
+profile_img/
+profile_img/**/
+html_build/
+html_build/**/
+database/*.db
+database/*.db-shm
+database/*.db-wal
+database/*.sqlite
+
+.bin/
+deploy_hostinger/
+
+config.json
+.env
