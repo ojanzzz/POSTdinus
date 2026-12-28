@@ -23,6 +23,13 @@ class ThemeStore {
         document.documentElement.classList.remove('dark');
         localStorage.setItem('theme', 'light');
       }
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', val ? '#0e1416' : '#f4f8fa');
+      }
+      try {
+        (window as any).POSTdinusAndroid?.setSystemBarTheme?.(val);
+      } catch {}
     }
   }
 

@@ -65,13 +65,13 @@
   }
 </script>
 
-<header class="h-16 border-b border-[var(--md-sys-color-outline-variant)]/40 bg-[var(--md-sys-color-surface)]/90 backdrop-blur-md flex items-center justify-between px-4 sm:px-6 transition-colors z-20">
+<header class="h-14 sm:h-16 border-b border-[var(--md-sys-color-outline-variant)]/40 bg-[var(--md-sys-color-surface)]/95 backdrop-blur-md flex items-center justify-between px-3 sm:px-6 transition-colors z-20">
   <!-- Left: Hamburger (Mobile) / Sidebar Collapse Toggle (Desktop) + Online Status -->
-  <div class="flex items-center gap-2.5 min-w-0">
+  <div class="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
     <!-- Mobile Hamburger Button -->
     <button
       type="button"
-      class="p-2 -ml-1 rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors lg:hidden"
+      class="h-9 w-9 inline-flex items-center justify-center rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] transition-colors lg:hidden shrink-0"
       onclick={ontogglemobile}
       aria-label="Buka menu navigasi"
     >
@@ -94,7 +94,7 @@
   </div>
 
   <!-- Right: Shortcuts, Status & Controls -->
-  <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+  <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
     <!-- Quick POS Button if on other page -->
     {#if router.currentPath !== '/kasir' && auth.can(Permissions.KASIR)}
       <button

@@ -4,7 +4,9 @@
   import Topbar from './Topbar.svelte';
   import { ui } from '../../stores/ui.svelte';
   import { sse } from '../../stores/sse.svelte';
-  import { WifiOff, RefreshCw } from 'lucide-svelte';
+  import { router } from '../../stores/router.svelte';
+  import { auth, Permissions } from '../../stores/auth.svelte';
+  import { WifiOff, LayoutDashboard, ShoppingBag, Package, Menu } from 'lucide-svelte';
 
   interface Props {
     children?: Snippet;
@@ -13,6 +15,10 @@
   let { children }: Props = $props();
 
   const isSseDown = $derived(sse.status !== 'online' && !sse.isTokenReconnecting);
+  const currentPath = $derived(router.currentPath);
+  const isDashboardActive = $derived(currentPath === '/' || currentPath === '/dashboard');
+  const isKasirActive = $derived(currentPath === '/kasir');
+  const isBarangActive = $derived(currentPath.startsWith('/barang'));
 </script>
 
 <div class="min-h-screen flex bg-[var(--bg-canvas)] text-neutral-900 dark:text-neutral-100">
@@ -20,13 +26,13 @@
   <Sidebar />
 
   <!-- Main Content Wrapper with dynamic responsive padding -->
-  <div class="flex-1 flex flex-col min-w-0 transition-all duration-200 ease-out {ui.sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64'}">
+  <div class="flex-1 flex flex-col min-w-0 transition-all duration-200 ease-out pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 {ui.sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64'}">
     <!-- Sticky Header Wrapper: Keeps Topbar and Offline Banner fixed when scrolling -->
-    <div class="sticky top-0 z-30">
+    <div class="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-[var(--md-sys-color-surface)]/95 backdrop-blur-md">
       <Topbar ontogglemobile={() => ui.toggleMobileSidebar()} />
 
       {#if isSseDown}
-        <div class="bg-red-50/95 dark:bg-red-950/95 border-b border-red-200 dark:border-red-900/60 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-red-700 dark:text-red-400 text-xs transition-all select-none backdrop-blur-md shadow-xs">
+        <div class="bg-red-50/95 dark:bg-red-950/95 border-b border-red-200 dark:border-red-900/60 px-3 sm:px-6 py-2 flex items-center justify-between gap-3 text-red-700 dark:text-red-400 text-xs transition-all select-none backdrop-blur-md shadow-xs">
           <div class="flex items-center gap-2 min-w-0">
             <WifiOff class="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
             <p class="truncate sm:whitespace-normal font-medium">
@@ -39,7 +45,7 @@
 
     <main
       inert={isSseDown ? true : undefined}
-      class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto transition-all duration-200 {isSseDown ? 'opacity-40 pointer-events-none select-none cursor-not-allowed [&_*]:pointer-events-none' : ''}"
+      class="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto transition-all duration-200 {isSseDown ? 'opacity-40 pointer-events-none select-none cursor-not-allowed [&_*]:pointer-events-none' : ''}"
     >
       {@render children?.()}
     </main>
@@ -76,4 +82,65 @@
       </div>
     </footer>
   </div>
+
+  <!-- Mobile Bottom Navigation Bar (M3 style, hidden on desktop lg+) -->
+  <nav
+    class="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--md-sys-color-outline-variant)]/40 bg-[var(--md-sys-color-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+    aria-label="Navigasi utama mobile"
+  >
+    <div class="h-16 px-2 flex items-center justify-around">
+      {#if auth.can(Permissions.DASHBOARD)}
+        <button
+          type="button"
+          onclick={() => router.navigate('/')}
+          disabled={isSseDown}
+          class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-[11px] font-medium transition-colors {isDashboardActive ? 'text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface-variant)]'} {isSseDown ? 'opacity-40' : ''}"
+        >
+          <span class="w-14 h-7 rounded-full flex items-center justify-center transition-colors {isDashboardActive ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' : ''}">
+            <LayoutDashboard class="w-4 h-4" />
+          </span>
+          <span class="leading-none">Dashboard</span>
+        </button>
+      {/if}
+
+      {#if auth.can(Permissions.KASIR)}
+        <button
+          type="button"
+          onclick={() => router.navigate('/kasir')}
+          disabled={isSseDown}
+          class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-[11px] font-medium transition-colors {isKasirActive ? 'text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface-variant)]'} {isSseDown ? 'opacity-40' : ''}"
+        >
+          <span class="w-14 h-7 rounded-full flex items-center justify-center transition-colors {isKasirActive ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' : ''}">
+            <ShoppingBag class="w-4 h-4" />
+          </span>
+          <span class="leading-none">Kasir</span>
+        </button>
+      {/if}
+
+      {#if auth.can(Permissions.MANAGE_BARANG)}
+        <button
+          type="button"
+          onclick={() => router.navigate('/barang/daftar_barang')}
+          disabled={isSseDown}
+          class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-[11px] font-medium transition-colors {isBarangActive ? 'text-[var(--md-sys-color-primary)]' : 'text-[var(--md-sys-color-on-surface-variant)]'} {isSseDown ? 'opacity-40' : ''}"
+        >
+          <span class="w-14 h-7 rounded-full flex items-center justify-center transition-colors {isBarangActive ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' : ''}">
+            <Package class="w-4 h-4" />
+          </span>
+          <span class="leading-none">Barang</span>
+        </button>
+      {/if}
+
+      <button
+        type="button"
+        onclick={() => ui.toggleMobileSidebar()}
+        class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] transition-colors"
+      >
+        <span class="w-14 h-7 rounded-full flex items-center justify-center transition-colors {ui.mobileSidebarOpen ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]' : ''}">
+          <Menu class="w-4 h-4" />
+        </span>
+        <span class="leading-none">Menu</span>
+      </button>
+    </div>
+  </nav>
 </div>

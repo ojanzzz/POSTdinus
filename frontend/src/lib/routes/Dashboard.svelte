@@ -249,21 +249,21 @@
   });
 </script>
 
-<div class="space-y-6">
+<div class="space-y-4 sm:space-y-6">
   <!-- Top Bar / Page Header -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--md-sys-color-outline-variant)]/40 pb-4">
-    <div>
+  <div class="flex items-center justify-between gap-2.5 sm:gap-4 border-b border-[var(--md-sys-color-outline-variant)]/40 pb-3 sm:pb-4">
+    <div class="min-w-0">
       <div class="flex items-center gap-2.5">
-        <div class="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shadow-xs">
-          <LayoutDashboard class="w-5 h-5" />
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shadow-xs shrink-0">
+          <LayoutDashboard class="w-4 h-4 sm:w-5 sm:h-5" />
         </div>
-        <div>
-          <h1 class="text-xl font-bold tracking-tight text-[var(--md-sys-color-on-surface)]">
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-xl font-bold tracking-tight text-[var(--md-sys-color-on-surface)] truncate">
             Dashboard Analitik
           </h1>
           {#if lastSyncedTime}
-            <p class="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              Terakhir disinkron: <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{lastSyncedTime}</strong>
+            <p class="text-[11px] sm:text-xs text-[var(--md-sys-color-on-surface-variant)] truncate">
+              Disinkron: <strong class="font-semibold text-[var(--md-sys-color-on-surface)]">{lastSyncedTime}</strong>
             </p>
           {/if}
         </div>
@@ -271,7 +271,7 @@
     </div>
 
     <!-- Quick Action Controls -->
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
       {#if auth.can(Permissions.MANAGE_PEMBUKUAN)}
         <Button
           variant="secondary"
@@ -279,7 +279,8 @@
           onclick={() => (expenseModalOpen = true)}
         >
           <Plus class="w-4 h-4" />
-          <span>Pengeluaran</span>
+          <span class="hidden sm:inline">Pengeluaran</span>
+          <span class="sm:hidden">Biaya</span>
         </Button>
       {/if}
       <Button
@@ -287,6 +288,7 @@
         size="sm"
         onclick={loadAll}
         loading={refreshing}
+        aria-label="Refresh data"
       >
         <RefreshCw class="w-3.5 h-3.5" />
         <span class="hidden sm:inline">Refresh Data</span>
@@ -315,100 +317,112 @@
     </div>
 
     {#if showFinancialOverview}
-      <!-- M3 Tonal Stat Cards Grid -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 {canSeeProfit ? 'lg:grid-cols-4' : 'lg:grid-cols-1'} gap-4">
+      <!-- M3 Tonal Stat Cards Grid (2x2 on mobile for above-the-fold clarity) -->
+      <div class="grid grid-cols-2 {canSeeProfit ? 'lg:grid-cols-4' : 'lg:grid-cols-1'} gap-2.5 sm:gap-4">
         {#if canSeeProfit}
         <!-- 1. Laba Bersih (Featured Emerald Card) -->
-        <div class="rounded-3xl p-5 border border-emerald-500/25 bg-emerald-500/10 dark:bg-emerald-950/30 flex flex-col justify-between shadow-xs transition-all hover:shadow-md">
-          <div class="flex items-start justify-between gap-2 mb-3">
-            <span class="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Laba Bersih</span>
-            <div class="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-              <Wallet class="w-4 h-4" />
+        <div class="rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-emerald-500/25 bg-emerald-500/10 dark:bg-emerald-950/30 flex flex-col justify-between shadow-xs transition-all hover:shadow-md overflow-hidden min-w-0">
+          <div class="flex items-start justify-between gap-1.5 mb-2 sm:mb-3">
+            <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 leading-tight">Laba Bersih</span>
+            <div class="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Wallet class="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div>
+          <div class="min-w-0">
             {#if loading}
-              <Skeleton class="h-8 w-32 mb-1" />
+              <Skeleton class="h-6 sm:h-8 w-24 sm:w-32 mb-1" />
             {:else}
-              <div class="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight {labaBersih >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-400'}">
+              <div class="text-base min-[390px]:text-lg sm:text-2xl xl:text-3xl font-extrabold tabular-nums tracking-tight truncate {labaBersih >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-400'}">
                 <Rupiah value={labaBersih} />
               </div>
             {/if}
-            <p class="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-1">
+            <p class="hidden sm:block text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-1">
               Setelah dikurangi beban pengeluaran
+            </p>
+            <p class="sm:hidden text-[10px] text-emerald-800/75 dark:text-emerald-300/75 mt-0.5 truncate">
+              Bersih hari ini
             </p>
           </div>
         </div>
         {/if}
 
         <!-- 2. Total Omzet (Primary Container Card) -->
-        <div class="rounded-3xl p-5 border border-[var(--md-sys-color-primary)]/20 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex flex-col justify-between shadow-xs transition-all hover:shadow-md">
-          <div class="flex items-start justify-between gap-2 mb-3">
-            <span class="text-xs font-bold uppercase tracking-wider opacity-90">Total Omzet</span>
-            <div class="w-9 h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center shrink-0 shadow-2xs">
-              <DollarSign class="w-4 h-4" />
+        <div class="rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-[var(--md-sys-color-primary)]/20 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex flex-col justify-between shadow-xs transition-all hover:shadow-md overflow-hidden min-w-0">
+          <div class="flex items-start justify-between gap-1.5 mb-2 sm:mb-3">
+            <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider opacity-90 leading-tight">Total Omzet</span>
+            <div class="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center shrink-0 shadow-2xs">
+              <DollarSign class="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div>
+          <div class="min-w-0">
             {#if loading}
-              <Skeleton class="h-8 w-32 mb-1" />
+              <Skeleton class="h-6 sm:h-8 w-24 sm:w-32 mb-1" />
             {:else}
-              <div class="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight">
+              <div class="text-base min-[390px]:text-lg sm:text-2xl xl:text-3xl font-extrabold tabular-nums tracking-tight truncate">
                 <Rupiah value={omzet} />
               </div>
             {/if}
-            <p class="text-[11px] opacity-80 mt-1">
+            <p class="hidden sm:block text-[11px] opacity-80 mt-1">
               Penerimaan kotor seluruh transaksi kasir
+            </p>
+            <p class="sm:hidden text-[10px] opacity-75 mt-0.5 truncate">
+              Penjualan kotor
             </p>
           </div>
         </div>
 
         {#if canSeeProfit}
         <!-- 3. Laba Kotor (Secondary Container Card) -->
-        <div class="rounded-3xl p-5 border border-[var(--md-sys-color-secondary)]/20 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex flex-col justify-between shadow-xs transition-all hover:shadow-md">
-          <div class="flex items-start justify-between gap-2 mb-3">
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs font-bold uppercase tracking-wider opacity-90">Laba Kotor</span>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/60 dark:bg-black/20 text-current tabular-nums">
+        <div class="rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-[var(--md-sys-color-secondary)]/20 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex flex-col justify-between shadow-xs transition-all hover:shadow-md overflow-hidden min-w-0">
+          <div class="flex items-start justify-between gap-1.5 mb-2 sm:mb-3">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-1">
+              <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider opacity-90 leading-tight">Laba Kotor</span>
+              <span class="inline-flex w-fit items-center px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold bg-white/60 dark:bg-black/20 text-current tabular-nums">
                 {marginPersen}%
               </span>
             </div>
-            <div class="w-9 h-9 rounded-full bg-[var(--md-sys-color-secondary)]/20 flex items-center justify-center shrink-0">
-              <TrendingUp class="w-4 h-4" />
+            <div class="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--md-sys-color-secondary)]/20 flex items-center justify-center shrink-0">
+              <TrendingUp class="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div>
+          <div class="min-w-0">
             {#if loading}
-              <Skeleton class="h-8 w-32 mb-1" />
+              <Skeleton class="h-6 sm:h-8 w-24 sm:w-32 mb-1" />
             {:else}
-              <div class="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight">
+              <div class="text-base min-[390px]:text-lg sm:text-2xl xl:text-3xl font-extrabold tabular-nums tracking-tight truncate">
                 <Rupiah value={labaKotor} />
               </div>
             {/if}
-            <p class="text-[11px] opacity-80 mt-1">
+            <p class="hidden sm:block text-[11px] opacity-80 mt-1">
               Omzet dikurangi HPP (harga modal)
+            </p>
+            <p class="sm:hidden text-[10px] opacity-75 mt-0.5 truncate">
+              Omzet − HPP
             </p>
           </div>
         </div>
 
         <!-- 4. Pengeluaran Toko (Rose / Error Container Card) -->
-        <div class="rounded-3xl p-5 border border-rose-500/25 bg-rose-500/10 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 flex flex-col justify-between shadow-xs transition-all hover:shadow-md">
-          <div class="flex items-start justify-between gap-2 mb-3">
-            <span class="text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">Pengeluaran</span>
-            <div class="w-9 h-9 rounded-full bg-rose-500/20 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
-              <TrendingDown class="w-4 h-4" />
+        <div class="rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border border-rose-500/25 bg-rose-500/10 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 flex flex-col justify-between shadow-xs transition-all hover:shadow-md overflow-hidden min-w-0">
+          <div class="flex items-start justify-between gap-1.5 mb-2 sm:mb-3">
+            <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 leading-tight">Pengeluaran</span>
+            <div class="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-rose-500/20 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
+              <TrendingDown class="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div>
+          <div class="min-w-0">
             {#if loading}
-              <Skeleton class="h-8 w-32 mb-1" />
+              <Skeleton class="h-6 sm:h-8 w-24 sm:w-32 mb-1" />
             {:else}
-              <div class="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight text-rose-700 dark:text-rose-300">
+              <div class="text-base min-[390px]:text-lg sm:text-2xl xl:text-3xl font-extrabold tabular-nums tracking-tight text-rose-700 dark:text-rose-300 truncate">
                 <Rupiah value={pengeluaran} />
               </div>
             {/if}
-            <p class="text-[11px] text-rose-800/80 dark:text-rose-300/80 mt-1">
+            <p class="hidden sm:block text-[11px] text-rose-800/80 dark:text-rose-300/80 mt-1">
               Operasional kas & beban toko hari ini
+            </p>
+            <p class="sm:hidden text-[10px] text-rose-800/75 dark:text-rose-300/75 mt-0.5 truncate">
+              Beban hari ini
             </p>
           </div>
         </div>
@@ -416,7 +430,7 @@
       </div>
 
       <!-- Volume Strip Banner -->
-      <div class="mt-4 rounded-2xl px-5 py-3 border border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container)] flex items-center justify-between">
+      <div class="mt-3 sm:mt-4 rounded-2xl px-3.5 sm:px-5 py-2.5 sm:py-3 border border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <div class="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
             <ShoppingBag class="w-4 h-4" />

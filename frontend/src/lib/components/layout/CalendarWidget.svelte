@@ -95,7 +95,7 @@
   <!-- Modern Desk-Calendar Pill Trigger -->
   <button
     type="button"
-    class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg border text-left transition-all duration-150 select-none cursor-pointer input-glow-target
+    class="flex items-center gap-2.5 p-0.5 sm:px-2.5 sm:py-1.5 rounded-xl sm:rounded-lg border text-left transition-all duration-150 select-none cursor-pointer input-glow-target
       border-neutral-300 dark:border-neutral-800 bg-[var(--bg-surface)]
       focus:outline-none"
     data-open={open ? 'true' : undefined}
@@ -105,11 +105,11 @@
     aria-expanded={open}
   >
     <!-- Desk Calendar Icon Badge -->
-    <div class="w-8 h-8 rounded-md border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col items-center justify-between bg-white dark:bg-neutral-900 shadow-2xs shrink-0">
-      <div class="w-full bg-rose-500 dark:bg-rose-600 text-white text-[8px] font-bold uppercase tracking-wider text-center py-0.5 leading-none">
+    <div class="w-8 h-8 rounded-[10px] sm:rounded-md border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col items-center justify-between bg-white dark:bg-neutral-900 shadow-2xs shrink-0">
+      <div class="w-full bg-rose-500 dark:bg-rose-600 text-white text-[7px] sm:text-[8px] font-bold uppercase tracking-wider text-center py-0.5 leading-none">
         {shortMonthNames[currentTime.getMonth()]}
       </div>
-      <div class="text-[13px] font-bold text-neutral-900 dark:text-neutral-100 leading-none pb-1 tabular-nums">
+      <div class="text-[12px] sm:text-[13px] font-bold text-neutral-900 dark:text-neutral-100 leading-none pb-1 tabular-nums">
         {currentTime.getDate()}
       </div>
     </div>
