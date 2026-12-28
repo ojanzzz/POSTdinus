@@ -104,13 +104,14 @@ export async function setupAdmin(config: AdminConfig): Promise<void> {
   await handleResponse(res);
 }
 
-export async function setupFinal(): Promise<void> {
+export async function setupFinal(): Promise<{ port?: number; protocol?: string } | null> {
   const res = await fetch('/setup_final', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),
   });
-  await handleResponse(res);
+  const data = await handleResponse(res);
+  return typeof data === 'object' && data !== null ? data : null;
 }
 
 export async function pollPing(targetUrl: string, maxAttempts = 40, intervalMs = 1500): Promise<boolean> {
@@ -119,10 +120,7 @@ export async function pollPing(targetUrl: string, maxAttempts = 40, intervalMs =
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2000);
       const res = await fetch(`${targetUrl}/ping`, { 
-        signal: controller.signal,
-        tls: {
-          rejectUnauthorized: false
-        }
+        signal: controller.signal
       });
       clearTimeout(timeoutId);
       if (res.ok) {

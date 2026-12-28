@@ -39,7 +39,8 @@ export default async function(req: Request, url: URL, user_info: user_session_in
     }
 
     const port = Number(Bun.env.APP_LISTEN_PORT || 80);
-    const protocol = Bun.env.APP_USE_TLS ? "https" : "http";
+    const isTls = Bun.env.APP_USE_TLS === "1" || Bun.env.APP_USE_TLS === "true";
+    const protocol = isTls ? "https" : "http";
     const portSuffix = (protocol === "http" && port === 80) || (protocol === "https" && port === 443) ? "" : `:${port}`;
 
     const nets = os.networkInterfaces();

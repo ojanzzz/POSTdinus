@@ -15,7 +15,10 @@
 
 import { global } from "./global";
 import * as Bun from "bun";
+import path from "node:path";
 import { user_session } from "./user_session/user_session";
+
+const APP_ROOT = path.resolve(import.meta.dir, "..");
 import { parse_cookie, mime_types } from "./utils/utils";
 import { sse_server } from "./sse_server/sse_server";
 import { rate_limit } from "./rate_limit/rate_limit";
@@ -60,7 +63,8 @@ function with_cors(res: Response, req: Request): Response {
 
 export function main() {
     init_global();
-    const protocol = Bun.env.APP_USE_TLS ? "HTTPS" : "HTTP";
+    const isTls = Bun.env.APP_USE_TLS === "1" || Bun.env.APP_USE_TLS === "true";
+    const protocol = isTls ? "HTTPS" : "HTTP";
     console.log(`[LOG] ${protocol} Server running in port ${Bun.env.APP_LISTEN_PORT}`);
 
     const fetch_handler = async (req: Request, server: any) => {
@@ -90,6 +94,13 @@ export function main() {
 
         if (req.method === "GET" || req.method === "HEAD") {
             let pathname = url.pathname.replace(/\/+/g, "/");
+
+            if (pathname === "/ping") {
+                return with_cors(new Response("ok", {
+                    status: 200,
+                    headers: { "Content-Type": "text/plain; charset=utf-8" }
+                }), req);
+            }
 
             // API routes
             if (pathname.startsWith("/api/")) {
@@ -171,12 +182,12 @@ export function main() {
             }
 
             // Static Frontend & SPA Fallback
-            let targetPath = `./dist${pathname}`;
+            let targetPath = path.join(APP_ROOT, "dist", pathname);
             let file = Bun.file(targetPath);
             let exists = await file.exists();
 
             if (pathname === "/" || pathname === "/index.html") {
-                targetPath = "./dist/index.html";
+                targetPath = path.join(APP_ROOT, "dist", "index.html");
                 file = Bun.file(targetPath);
                 exists = await file.exists();
             }
@@ -186,7 +197,7 @@ export function main() {
                 const hasExt = pathname.includes(".") && !pathname.endsWith(".html");
                 if (!hasExt) {
                     // Fall back to index.html for SPA client-side routing
-                    targetPath = "./dist/index.html";
+                    targetPath = path.join(APP_ROOT, "dist", "index.html");
                     file = Bun.file(targetPath);
                     exists = await file.exists();
                 }
@@ -215,7 +226,7 @@ export function main() {
                 status: 200,
                 headers: {
                     "Content-Type": (mime_types[ext] || "application/octet-stream") + (ext === "html" ? "; charset=utf-8" : ""),
-                    "Strict-Transport-Security": "max-age=300; includeSubDomains; preload",
+                    ...(isTls ? { "Strict-Transport-Security": "max-age=300; includeSubDomains; preload" } : {}),
                     "X-Frame-Options": "DENY",
                     "X-Content-Type-Options": "nosniff",
                     ETag: etag,
@@ -254,7 +265,7 @@ export function main() {
         return with_cors(new Response("Bad Request", { status: 400 }), req);
     };
 
-    if (Bun.env.APP_USE_TLS && Bun.env.TLS_KEY_PATH !== undefined && Bun.env.TLS_CERT_PATH !== undefined) {
+    if (isTls && Bun.env.TLS_KEY_PATH && Bun.env.TLS_CERT_PATH) {
         bun_serve = Bun.serve({
             port: Bun.env.APP_LISTEN_PORT,
             tls: {

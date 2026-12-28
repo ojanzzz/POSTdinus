@@ -29,6 +29,7 @@ export async function request<T = any>(
   const res = await fetch(`${path}`, {
     ...options,
     headers,
+    credentials: options.credentials ?? 'include',
   });
 
   if (res.status === 401) {

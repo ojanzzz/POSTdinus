@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>POSTdinus — Hubungkan ke Server</title>
+  <style>
+    :root {
+      --bg: #0b151a;
+      --surface: #111f26;
+      --border: #1e323d;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --danger: #f87171;
+      --success: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .brand img {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      object-fit: contain;
+      background: #0b151a;
+      padding: 4px;
+      border: 1px solid var(--border);
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 8px 0 18px;
+      line-height: 1.5;
+    }
+    .btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .status {
+      margin-top: 14px;
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 10px 12px;
+      border-radius: 8px;
+      display: none;
+    }
+    .status.error {
+      display: block;
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: var(--danger);
+    }
+    .status.ok {
+      display: block;
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: var(--success);
+    }
+    .footer {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <img src="icon.png" alt="POSTdinus" />
+      <div>
+        <h1>POSTdinus</h1>
+        <p>Powered by Tdinus.com</p>
+      </div>
+    </div>
+
+    <form id="connect-form">
+      <label for="server-url">Alamat Server Kasir (WiFi / LAN)</label>
+      <input
+        id="server-url"
+        type="url"
+        placeholder="http://192.168.1.10:18080"
+        autocomplete="url"
+        required
+      />
+      <p class="hint">
+        Pastikan HP dan komputer kasir terhubung ke jaringan WiFi yang sama. Cek alamat IP di menu <strong>Pengaturan → Jaringan</strong> pada POSTdinus PC.
+      </p>
+      <button id="connect-btn" class="btn" type="submit">Hubungkan ke Kasir</button>
+      <div id="status" class="status"></div>
+    </form>
+
+    <div class="footer">Simple &amp; Efficient Point of Sale (PoS) System</div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'postdinus_server_url';
+    const input = document.getElementById('server-url');
+    const form = document.getElementById('connect-form');
+    const btn = document.getElementById('connect-btn');
+    const statusEl = document.getElementById('status');
+
+    function normalizeUrl(raw) {
+      let val = (raw || '').trim().replace(/\/+$/, '');
+      if (!val) return '';
+      if (!/^https?:\/\//i.test(val)) {
+        val = 'http://' + val;
+      }
+      return val;
+    }
+
+    function showStatus(msg, type) {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + type;
+    }
+
+    async function tryConnect(url, isAuto) {
+      const target = normalizeUrl(url);
+      if (!target) return;
+
+      btn.disabled = true;
+      btn.textContent = isAuto ? 'Menghubungkan otomatis...' : 'Memeriksa koneksi...';
+      if (!isAuto) statusEl.className = 'status';
+
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(target + '/ping', { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+
+        localStorage.setItem(STORAGE_KEY, target);
+        showStatus('Terhubung! Membuka POSTdinus...', 'ok');
+        window.location.replace(target);
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Hubungkan ke Kasir';
+        showStatus(
+          'Tidak dapat terhubung ke ' + target + '. Pastikan server POSTdinus di PC aktif, berada di WiFi yang sama, dan port tidak diblokir Firewall.',
+          'error'
+        );
+      }
+    }
+
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      input.value = saved;
+      tryConnect(saved, true);
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      tryConnect(input.value, false);
+    });
+  </script>
+</body>
+</html>

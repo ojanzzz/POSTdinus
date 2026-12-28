@@ -14,12 +14,12 @@ export async function POST_Setup_Server(req: Request) {
 
     const port = typeof req_json.port === "number" ? req_json.port : Number(req_json.port ?? 0);
     const protocol = typeof req_json.protocol === "string" ? req_json.protocol.trim() : "";
-    const tls_mode = typeof req_json.tls.mode === "string" ? req_json.tls.mode.trim() : "";
+    const tls_mode = typeof req_json.tls?.mode === "string" ? req_json.tls.mode.trim() : "generate";
 
     if (
         !Number.isInteger(port) || port < 1 || port > 65535 ||
         !["http", "https"].includes(protocol) ||
-        !["generate", "upload"].includes(tls_mode)
+        (protocol === "https" && !["generate", "upload"].includes(tls_mode))
     ) {
         current_config.temp.setup_done = [0, 0, 0, 0];
         return new Response("Bad Request", { status: 400 });

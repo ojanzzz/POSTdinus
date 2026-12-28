@@ -14,7 +14,10 @@
 */
 
 import * as Bun from "bun";
+import path from "node:path";
 import { create_signal, mime_types } from "../utils/utils";
+
+const APP_ROOT = path.resolve(import.meta.dir, "../..");
 import { findAvailablePort } from "../preflight";
 import { Connection } from "mysql2/promise";
 import { Client } from "pg";
@@ -93,6 +96,9 @@ export async function setup_http_main() {
     console.log("============================================================");
     console.log(`[SETUP] Server wizard berjalan di port: ${activePort}`);
     console.log(`[SETUP] Buka browser Anda di: http://localhost:${activePort}`);
+    if (Bun.env.POSTDINUS_DESKTOP === "1") {
+        console.log(`[POSTDINUS_DESKTOP_URL] http://127.0.0.1:${activePort}`);
+    }
     console.log("============================================================\n");
 
     const fetch_handler = async (req: Request) => {
@@ -102,14 +108,14 @@ export async function setup_http_main() {
         if (req.method === "GET") {
             let pathname = url.pathname.replace(/\/+/g, "/");
 
-            if (pathname === "/favicon.ico") return new Response(Bun.file("./dist/favicon.ico"));
+            if (pathname === "/favicon.ico") return new Response(Bun.file(path.join(APP_ROOT, "dist/favicon.ico")));
             if (!pathname.startsWith("/")) return Response.redirect(new URL("/", req.url), 302);
 
             if (pathname.endsWith("/")) pathname += "index.html";
             if (pathname.endsWith(".")) pathname = pathname.slice(0, -1) + ".html";
             if (!pathname.includes(".")) pathname += ".html";
 
-            let file = Bun.file(`./src/setup/dist${pathname}`);
+            let file = Bun.file(path.join(APP_ROOT, "src/setup/dist", pathname));
 
             if (!await file.exists()) return new Response("Not Found", {status: 404});
             return new Response(file, {

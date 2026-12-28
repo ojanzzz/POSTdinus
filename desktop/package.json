@@ -1,0 +1,60 @@
+{
+  "name": "postdinus-desktop",
+  "version": "2.5.0",
+  "description": "POSTdinus - Simple & Efficient Point of Sale (PoS) System",
+  "author": "Tdinus.com",
+  "homepage": "https://tdinus.com",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.tdinus.postdinus",
+    "productName": "POSTdinus",
+    "copyright": "Copyright © 2026 Tdinus.com",
+    "directories": {
+      "output": "../release-desktop"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "staging/runtime",
+        "to": "runtime"
+      },
+      {
+        "from": "staging/backend",
+        "to": "backend"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "POSTdinus",
+      "uninstallDisplayName": "POSTdinus - Point of Sale (PoS)"
+    }
+  }
+}

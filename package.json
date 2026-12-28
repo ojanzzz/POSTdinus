@@ -15,7 +15,10 @@
     "setup:build": "cd frontend/setup && bun install && bun run build",
     "check:health": "bun run src/preflight.ts",
     "shortcut:create": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-desktop-shortcut.ps1",
-    "drizzle:generate": "bun run scripts/drizzle/generate.ts"
+    "drizzle:generate": "bun run scripts/drizzle/generate.ts",
+    "desktop:prepare": "bun run desktop/prepare-backend.mjs",
+    "desktop:dev": "bun run desktop:prepare && cd desktop && npm install && npm run start",
+    "desktop:build": "bun run desktop:prepare && cd desktop && npm install && npm run build:win"
   },
   "dependencies": {
     "clean-css": "^5.3.3",

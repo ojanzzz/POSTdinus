@@ -40,16 +40,23 @@ export default async function(req: Request, token: string) {
         .where(eq(schema.users.username, username))
     .limit(1);
     
-    if (!row) return new Response("Forbidden", { status: 403 });
-    if (!Bun.password.verifySync(password, global.ph_text + row.password_hash)) return new Response("Forbidden", { status: 403 });
+    if (!row || !row.password_hash) return new Response("Forbidden", { status: 403 });
+    let passwordValid = false;
+    try {
+        passwordValid = Bun.password.verifySync(password, global.ph_text + row.password_hash);
+    } catch {
+        return new Response("Forbidden", { status: 403 });
+    }
+    if (!passwordValid) return new Response("Forbidden", { status: 403 });
     
     const session_id = await global.user_sessions.add(row.id, row.role_id);
     if (!session_id) return new Response("Internal Server Error", { status: 500 });
     
+    const isTls = Bun.env.APP_USE_TLS === "1" || Bun.env.APP_USE_TLS === "true";
     return new Response(session_id, {
         status: 200,
         headers: {
-            "set-cookie": `token=${session_id}; Path=/; HttpOnly; SameSite=Lax${Bun.env.APP_USE_TLS ? "; Secure" : ""}`
+            "set-cookie": `token=${session_id}; Path=/; HttpOnly; SameSite=Lax${isTls ? "; Secure" : ""}`
         }
     });
 }

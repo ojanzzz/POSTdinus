@@ -109,7 +109,7 @@
       updateStageStatus('final', 'running');
       state.currentStage = 'Menulis berkas konfigurasi .env dan memuat server utama...';
       state.percentage = 85;
-      await setupFinal();
+      const finalInfo = await setupFinal();
       updateStageStatus('final', 'completed');
 
       // 6. Ping server
@@ -119,10 +119,10 @@
       state.percentage = 92;
 
       const hostname = window.location.hostname || 'localhost';
-      const protocol = serverConfig.protocol;
-      const port = serverConfig.port;
+      const protocol = finalInfo?.protocol || serverConfig.protocol;
+      const port = finalInfo?.port || serverConfig.port;
       const portPart = (protocol === 'http' && port === 80) || (protocol === 'https' && port === 443) ? '' : `:${port}`;
-      const targetUrl = `http://${hostname}${portPart}`;
+      const targetUrl = `${protocol}://${hostname}${portPart}`;
       state.redirectUrl = targetUrl;
 
       const isUp = await pollPing(targetUrl, 30, 1500);

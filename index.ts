@@ -20,7 +20,7 @@ import { readdirSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { loadEnvFile } from "node:process";
-import { runPreflightDiagnostics } from "./src/preflight";
+import { runPreflightDiagnostics, findAvailablePort } from "./src/preflight";
 import { openBrowser } from "./src/setup";
 
 async function load_methods(baseDir: string, rootDir: string, cache: Record<string, any>) {
@@ -298,7 +298,11 @@ async function prepare() {
         }
     }
 
-    await load_methods("./src/method_function", "./src/method_function", global.method_cache);
+    await load_methods(
+        path.join(import.meta.dir, "src/method_function"),
+        path.join(import.meta.dir, "src/method_function"),
+        global.method_cache
+    );
 
     if (check_old_db) await update_old_db(global.database); // kita harus update old db nya jadi new db structure (yaitu ada drizzle loh ya)
     await migrate_up(global.database, Bun.env.DB_TYPE as any);
@@ -331,17 +335,25 @@ if (!diag.ok) {
 
 const { main } = await import("./src/server");
 await prepare();
+if (Bun.env.POSTDINUS_DESKTOP === "1") {
+    const preferredPort = Number(Bun.env.APP_LISTEN_PORT || 18080);
+    const resolvedPort = await findAvailablePort(preferredPort, [18080, 18081, 18082, 3000, 8080]);
+    Bun.env.APP_LISTEN_PORT = String(resolvedPort);
+}
 main();
-
-const appProto = Bun.env.APP_USE_TLS ? "https" : "http";
+const isTlsEnabled = Bun.env.APP_USE_TLS === "1" || Bun.env.APP_USE_TLS === "true";
+const appProto = isTlsEnabled ? "https" : "http";
 const appPort = Bun.env.APP_LISTEN_PORT || 80;
+if (Bun.env.POSTDINUS_DESKTOP === "1") {
+    console.log(`[POSTDINUS_DESKTOP_URL] ${appProto}://127.0.0.1:${appPort}`);
+}
 const appUrl = `${appProto}://localhost:${appPort}`;
 console.log(`\n============================================================`);
 console.log(`[POSTdinus] Server siap! Akses aplikasi di: ${appUrl}`);
 console.log(`============================================================\n`);
 
-// Pastikan Desktop Shortcut selalu tersedia di Windows
-if (process.platform === "win32") {
+// Pastikan Desktop Shortcut selalu tersedia di Windows (kecuali mode Desktop App)
+if (process.platform === "win32" && Bun.env.POSTDINUS_DESKTOP !== "1") {
     try {
         Bun.spawn(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/create-desktop-shortcut.ps1", "-Port", String(appPort), "-Protocol", appProto], {
             stdout: "ignore",

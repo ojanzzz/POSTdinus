@@ -345,6 +345,7 @@ class AuthStore {
     const res = await fetch('/login', {
       method: 'POST',
       body: params,
+      credentials: 'include',
     });
 
     if (res.status === 200) {

@@ -54,8 +54,10 @@ async function getAppliedMigrations(db: any, type: DatabaseType, table: any): Pr
     }
 }
 
+const APP_ROOT = path.resolve(import.meta.dir, "../..");
+
 async function runHook(db: MigrationDb, type: DatabaseType, tag: string) {
-    const hooksDir = path.resolve("./database/migrations/hooks");
+    const hooksDir = path.join(APP_ROOT, "database/migrations/hooks");
     if (!existsSync(hooksDir)) return;
 
     const files: string[] = readdirSync(hooksDir);
@@ -76,7 +78,7 @@ export async function migrate_up(
     run_first_migrate_only = false
 ) {
     const type = db_type || (Bun.env.DB_TYPE as DatabaseType) || "sqlite";
-    const folder = `./database/migrations/${type}`;
+    const folder = path.join(APP_ROOT, "database/migrations", type);
 
     const table = sql`__kasirku_migrations`;
     await execSql(db, sql`

@@ -1,7 +1,16 @@
 import { current_config, stop_server } from "..";
+import { findAvailablePort, isPortAvailable } from "../../preflight";
 
 export async function POST_Setup_Final(req: Request) {
     if (current_config.temp.setup_done.every(v => v === 1)) {
+        if (Bun.env.POSTDINUS_DESKTOP === "1") {
+            const desiredPort = Number(current_config.listen_port || 80);
+            if (!(await isPortAvailable(desiredPort))) {
+                const setupPort = Number(Bun.env.SETUP_PORT || 18080);
+                current_config.listen_port = setupPort || await findAvailablePort(18080, [18081, 18082, 3000, 8080]);
+            }
+        }
+
         const env = `APP_LISTEN_PORT=${current_config.listen_port}
 APP_USE_TLS=${current_config.use_tls ? 1 : ''}
 DB_TYPE=${current_config.db_type}
@@ -23,8 +32,8 @@ TLS_CERT_PATH=${current_config.tls_cert_path}`;
         
         await Bun.write(".env", env);
 
-        // Otomatis buat Shortcut Desktop di Windows setelah instalasi selesai
-        if (process.platform === "win32") {
+        // Otomatis buat Shortcut Desktop di Windows setelah instalasi selesai (kecuali mode Desktop App)
+        if (process.platform === "win32" && Bun.env.POSTDINUS_DESKTOP !== "1") {
             try {
                 const proto = current_config.use_tls ? "https" : "http";
                 const port = String(current_config.listen_port || 80);
@@ -39,7 +48,13 @@ TLS_CERT_PATH=${current_config.tls_cert_path}`;
 
         stop_server();
         
-        return new Response("", { status: 200 });
+        return new Response(JSON.stringify({
+            port: current_config.listen_port,
+            protocol: current_config.use_tls ? "https" : "http"
+        }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+        });
     } else {
         current_config.temp.setup_done = [0, 0, 0, 0];
         return new Response("Bad Request", { status: 400 });

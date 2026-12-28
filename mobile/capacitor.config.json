@@ -1,0 +1,13 @@
+{
+  "appId": "com.tdinus.postdinus",
+  "appName": "POSTdinus",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

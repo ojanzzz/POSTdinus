@@ -17,6 +17,9 @@ import * as Bun from "bun";
 import { mkdir, access, constants } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import net from "node:net";
+import path from "node:path";
+
+const APP_ROOT = path.resolve(import.meta.dir, "..");
 
 export interface DiagnosticResult {
     category: string;
@@ -107,8 +110,8 @@ export async function ensureDataDirectories(): Promise<DiagnosticResult[]> {
 export async function checkFrontendAssets(): Promise<DiagnosticResult[]> {
     const results: DiagnosticResult[] = [];
 
-    const mainDist = "./dist/index.html";
-    const setupDist = "./src/setup/dist/index.html";
+    const mainDist = path.join(APP_ROOT, "dist/index.html");
+    const setupDist = path.join(APP_ROOT, "src/setup/dist/index.html");
 
     if (existsSync(mainDist)) {
         results.push({

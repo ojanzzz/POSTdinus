@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">POSTdinus</string>
+    <string name="title_activity_main">POSTdinus</string>
+    <string name="package_name">com.tdinus.postdinus</string>
+    <string name="custom_url_scheme">com.tdinus.postdinus</string>
+</resources>

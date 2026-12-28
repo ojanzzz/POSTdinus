@@ -37,5 +37,9 @@ export default async function(req: Request, url: URL, user_info: user_session_in
         .where(eq(users.id, user_info.user_id))
     .limit(1);
 
-    return new Response(JSON.stringify(res), {status: 200});
+    if (!res) return new Response("Not Found", { status: 404 });
+    return new Response(JSON.stringify(res), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+    });
 }

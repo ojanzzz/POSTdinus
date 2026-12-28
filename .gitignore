@@ -17,6 +17,10 @@ database/*.sqlite
 
 .bin/
 deploy_hostinger/
+desktop/node_modules/
+desktop/staging/
+mobile/node_modules/
+release-desktop/
 
 config.json
 .env
