@@ -42,7 +42,7 @@ Workflow sudah tersedia di `.github/workflows/android-apk.yml`.
 
 ### Opsi B — Build Lokal di Windows
 Prasyarat lokal yang wajib terpasang:
-- **Java JDK 17** (Eclipse Temurin / OpenJDK 17)
+- **Java JDK 21** (Eclipse Temurin / OpenJDK 21)
 - **Android SDK** (melalui Android Studio atau Android Command Line Tools, dengan env `ANDROID_HOME`)
 
 Langkah build lokal:
