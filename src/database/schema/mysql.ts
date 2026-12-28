@@ -111,6 +111,35 @@ export const barang = mysqlTable("barang", {
     barcode_barang:
         text("barcode_barang")
         .unique(),
+    berat:
+        int("berat")
+        .notNull()
+        .default(0),
+    barang_jasa:
+        int("barang_jasa")
+        .notNull()
+        .default(0),
+    diskon:
+        int("diskon")
+        .notNull()
+        .default(0),
+    type_diskon:
+        int("type_diskon")
+        .notNull()
+        .default(0),
+    jenis_harga:
+        text("jenis_harga")
+        .notNull(),
+    letak_rak:
+        text("letak_rak"),
+    keterangan:
+        text("keterangan"),
+    tampil_di_toko:
+        int("tampil_di_toko")
+        .notNull()
+        .default(0),
+    external_id:
+        text("external_id"),
     created_ms:
         bigint("created_ms", { mode: "number" })
         .notNull(),

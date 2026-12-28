@@ -50,7 +50,10 @@
     Camera,
     Volume2,
     Check,
-    Printer
+    Printer,
+    Download,
+    Upload,
+    FileSpreadsheet
   } from 'lucide-svelte';
 
   export interface BarangItem {
@@ -66,6 +69,15 @@
     stok_minimum?: number;
     expired_date?: string | null;
     harga_grosir_json?: string | null;
+    berat?: number;
+    barang_jasa?: number;
+    diskon?: number;
+    type_diskon?: number;
+    jenis_harga?: string;
+    letak_rak?: string | null;
+    keterangan?: string | null;
+    tampil_di_toko?: number;
+    external_id?: string | null;
     multi_satuan?: Array<{ id: number; nama_satuan: string; konversi: number; barcode?: string | null; harga_jual: number }>;
     created_ms: number;
     modified_ms: number;
@@ -174,6 +186,168 @@
   let newMsKonversi = $state(100);
   let newMsBarcode = $state('');
   let newMsHargaRp = $state(0);
+
+  // Kasir Pintar Compatible Fields
+  let formBerat = $state<number>(0);
+  let formBarangJasa = $state<number>(0);
+  let formDiskon = $state<number>(0);
+  let formTypeDiskon = $state<number>(0);
+  let formJenisHarga = $state<string>('default');
+  let formLetakRak = $state<string>('');
+  let formKeterangan = $state<string>('');
+  let formTampilDiToko = $state<number>(0);
+  let formExternalId = $state<string>('');
+
+  // Export / Import Modal State
+  let exportImportOpen = $state(false);
+  let importMode = $state<'upsert' | 'skip' | 'update'>('upsert');
+  let importRows = $state<Record<string, any>[]>([]);
+  let importFileName = $state('');
+  let importLoading = $state(false);
+  let importResult = $state<{ inserted: number; updated: number; skipped: number; categoriesCreated: number; total: number; errors: Array<{ row: number; name: string; error: string }> } | null>(null);
+
+  function parseCsvText(src: string): Record<string, string>[] {
+    let text = src.replace(/^\uFEFF/, '');
+    if (text.startsWith('\\uFEFF')) text = text.slice(6);
+    if (!text.includes('\n') && text.includes('\\r\\n')) {
+      text = text.replaceAll('\\r\\n', '\n');
+    }
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',' || (ch === ';' && rows.length === 0 && !text.includes(','))) {
+          row.push(field);
+          field = '';
+        } else if (ch === '\n') {
+          row.push(field);
+          rows.push(row);
+          row = [];
+          field = '';
+        } else if (ch !== '\r') {
+          field += ch;
+        }
+      }
+    }
+    if (field.length > 0 || row.length > 0) {
+      row.push(field);
+      rows.push(row);
+    }
+    const nonEmpty = rows.filter((r) => r.some((c) => c.trim().length > 0));
+    if (nonEmpty.length < 2) return [];
+    const headers = nonEmpty[0].map((h) => h.trim().toLowerCase());
+    return nonEmpty.slice(1).map((r) => {
+      const obj: Record<string, string> = {};
+      for (let i = 0; i < headers.length; i++) {
+        obj[headers[i]] = (r[i] ?? '').trim();
+      }
+      return obj;
+    });
+  }
+
+  async function handleExportData(format: 'csv' | 'json') {
+    try {
+      const res = await fetch(`/api/barang_export?format=${format}`, {
+        credentials: 'include',
+        headers: { token: localStorage.getItem('token') || '' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.download = `postdinus_produk_${stamp}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Data produk berhasil diekspor (${format.toUpperCase()}).`);
+    } catch (err: any) {
+      toast.error('Gagal mengekspor data: ' + (err?.message || ''));
+    }
+  }
+
+  function handleDownloadTemplate() {
+    const header = 'kode_barang,nama_barang,kategori,stok,stok_minimum,satuan,harga_beli,harga_jual,berat,barang_jasa,diskon,type_diskon,jenis_harga,letak_rak,expired_date,is_timbangan,tampil_di_toko,keterangan';
+    const sample = '8991234567890,Contoh Produk A,minuman,20,5,pcs,10000,12500,250,0,0,0,default,Rak A1,,0,0,Catatan produk';
+    const csv = '\uFEFF' + header + '\r\n' + sample + '\r\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'template_import_postdinus.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportFileChange(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    importResult = null;
+    if (!file) {
+      importRows = [];
+      importFileName = '';
+      return;
+    }
+    importFileName = file.name;
+    try {
+      const text = await file.text();
+      let parsed: Record<string, any>[] = [];
+      if (file.name.toLowerCase().endsWith('.json') || text.trim().startsWith('[')) {
+        const json = JSON.parse(text);
+        parsed = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
+      } else {
+        parsed = parseCsvText(text);
+      }
+      if (parsed.length === 0) {
+        toast.warning('File kosong atau format kolom tidak dikenali.');
+      }
+      importRows = parsed;
+    } catch (err: any) {
+      importRows = [];
+      toast.error('Gagal membaca file: ' + (err?.message || ''));
+    }
+  }
+
+  async function handleExecuteImport() {
+    if (importRows.length === 0) {
+      toast.warning('Pilih file CSV/JSON yang valid terlebih dahulu.');
+      return;
+    }
+    importLoading = true;
+    importResult = null;
+    try {
+      const res = await api.post<any>('/api/barang_import', {
+        rows: importRows,
+        mode: importMode,
+        price_unit: 'rupiah',
+      });
+      importResult = res;
+      toast.success(`Impor selesai: ${res.inserted} baru, ${res.updated} diperbarui, ${res.skipped} dilewati.`);
+      await loadData();
+    } catch (err: any) {
+      toast.error('Gagal mengimpor data: ' + (err?.message || ''));
+    } finally {
+      importLoading = false;
+    }
+  }
 
   // Bulk Label / Barcode Printing State
   let selectedIds = $state<number[]>([]);
@@ -585,6 +759,15 @@
     formExpiredDate = '';
     formGrosirTiers = [];
     formMultiSatuan = [];
+    formBerat = 0;
+    formBarangJasa = 0;
+    formDiskon = 0;
+    formTypeDiskon = 0;
+    formJenisHarga = 'default';
+    formLetakRak = '';
+    formKeterangan = '';
+    formTampilDiToko = 0;
+    formExternalId = '';
     formErrorMessage = null;
     fieldErrors = {};
     isCreatingKategori = false;
@@ -613,6 +796,15 @@
     formIsTimbangan = Boolean(item.is_timbangan);
     formStokMinimum = item.stok_minimum ?? 5;
     formExpiredDate = item.expired_date || '';
+    formBerat = item.berat ?? 0;
+    formBarangJasa = item.barang_jasa ?? 0;
+    formDiskon = item.diskon ?? 0;
+    formTypeDiskon = item.type_diskon ?? 0;
+    formJenisHarga = item.jenis_harga || 'default';
+    formLetakRak = item.letak_rak || '';
+    formKeterangan = item.keterangan || '';
+    formTampilDiToko = item.tampil_di_toko ?? 0;
+    formExternalId = item.external_id || '';
     try {
       const parsed = item.harga_grosir_json ? JSON.parse(item.harga_grosir_json) : [];
       formGrosirTiers = parsed.map((t: any) => ({ min_qty: Number(t.min_qty) || 2, harga_rp: Math.round((Number(t.harga) || 0) / 100) }));
@@ -733,6 +925,15 @@
         stok_minimum: String(formStokMinimum ?? 5),
         expired_date: formExpiredDate || '',
         harga_grosir_json: validTiers.length > 0 ? JSON.stringify(validTiers) : '',
+        berat: String(Number(formBerat) || 0),
+        barang_jasa: String(Number(formBarangJasa) || 0),
+        diskon: String(Number(formDiskon) || 0),
+        type_diskon: String(Number(formTypeDiskon) || 0),
+        jenis_harga: formJenisHarga || 'default',
+        letak_rak: formLetakRak.trim(),
+        keterangan: formKeterangan.trim(),
+        tampil_di_toko: String(Number(formTampilDiToko) || 0),
+        external_id: formExternalId.trim(),
       });
 
       if (isEditing && editingId) {
@@ -816,7 +1017,7 @@
       if (!msg) return;
       if (msg.type === 2) {
         // Barang events
-        if (msg.code === 'TAMBAH_BARANG' || msg.code === 'UPDATE_BARANG' || msg.code === 'DELETE_BARANG') {
+        if (msg.code === 'TAMBAH_BARANG' || msg.code === 'UPDATE_BARANG' || msg.code === 'DELETE_BARANG' || msg.code === 'SYNC_BARANG') {
           loadData();
         }
       } else if (msg.type === 3) {
@@ -1006,6 +1207,21 @@
           <span>Stiker Barcode ({selectedIds.length})</span>
         </Button>
       {/if}
+
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={() => {
+          importRows = [];
+          importFileName = '';
+          importResult = null;
+          exportImportOpen = true;
+        }}
+        title="Export atau Import data produk (kompatibel Kasir Pintar CSV/JSON)"
+      >
+        <FileSpreadsheet class="w-3.5 h-3.5" />
+        <span class="hidden sm:inline">Export / Import</span>
+      </Button>
 
       <Button
         variant="primary"
@@ -1684,6 +1900,67 @@
         <span class="font-semibold">Produk Timbangan / Curah (Izinkan input desimal: 1 kg = 10 ons = 1.000 gr)</span>
       </label>
 
+      <!-- Detail Tambahan Kompatibel Kasir Pintar -->
+      <div class="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-3">
+        <span class="font-bold block text-[11px] uppercase tracking-wider text-neutral-500">Detail Produk (Kompatibel Kasir Pintar)</span>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="barang-tipe" class="block font-semibold mb-1">Tipe Item</label>
+            <select id="barang-tipe" bind:value={formBarangJasa} class="w-full h-9 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]">
+              <option value={0}>Barang (Limited Stock)</option>
+              <option value={1}>Jasa (Tanpa Stok)</option>
+            </select>
+          </div>
+          <div>
+            <label for="barang-jenis-harga" class="block font-semibold mb-1">Jenis Produk / Harga</label>
+            <select id="barang-jenis-harga" bind:value={formJenisHarga} class="w-full h-9 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]">
+              <option value="default">Default</option>
+              <option value="add_on">Add On</option>
+              <option value="multi_satuan">Multi Satuan</option>
+              <option value="varian">Varian</option>
+              <option value="paket">Paket</option>
+              <option value="bahan_baku">Bahan Baku</option>
+              <option value="multi_imei">Multi IMEI</option>
+            </select>
+          </div>
+          <div>
+            <label for="barang-berat" class="block font-semibold mb-1">Berat (gram)</label>
+            <input id="barang-berat" type="number" min="0" step="0.1" bind:value={formBerat} placeholder="0" class="w-full h-9 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="barang-diskon" class="block font-semibold mb-1">Diskon Default</label>
+            <div class="flex items-center gap-1.5">
+              <input id="barang-diskon" type="number" min="0" step="0.1" bind:value={formDiskon} placeholder="0" class="flex-1 h-9 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]" />
+              <select bind:value={formTypeDiskon} aria-label="Tipe diskon" class="w-16 h-9 px-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]">
+                <option value={0}>%</option>
+                <option value={1}>Rp</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label for="barang-rak" class="block font-semibold mb-1">Letak Rak</label>
+            <input id="barang-rak" type="text" bind:value={formLetakRak} placeholder="Contoh: Rak A-2" class="w-full h-9 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]" />
+          </div>
+          <div>
+            <label for="barang-tampil" class="block font-semibold mb-1">Visibilitas Toko</label>
+            <select id="barang-tampil" bind:value={formTampilDiToko} class="w-full h-9 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]">
+              <option value={0}>Toko &amp; Katalog</option>
+              <option value={1}>Disembunyikan</option>
+              <option value={2}>Favorit &amp; Katalog</option>
+              <option value={3}>Hanya di Toko</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="barang-keterangan" class="block font-semibold mb-1">Keterangan / Deskripsi (Opsional)</label>
+          <textarea id="barang-keterangan" rows="2" bind:value={formKeterangan} placeholder="Catatan tambahan produk..." class="w-full p-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)] resize-none"></textarea>
+        </div>
+      </div>
+
       <!-- Harga Bertingkat (Grosir) -->
       <div class="pt-2 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
         <div class="flex items-center justify-between">
@@ -1920,4 +2197,148 @@
       </div>
     </div>
   {/if}
+</Modal>
+
+<!-- Modal Export / Import Data Barang (Kompatibel Kasir Pintar) -->
+<Modal
+  open={exportImportOpen}
+  title="Export & Import Data Barang"
+  size="lg"
+  onclose={() => (exportImportOpen = false)}
+>
+  <div class="space-y-5 text-xs">
+    <!-- Export Section -->
+    <div class="p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-3">
+      <div class="flex items-center gap-2 font-bold text-sm text-[var(--text-primary)]">
+        <Download class="w-4 h-4 text-[var(--brand)]" />
+        <span>Export Data Produk</span>
+      </div>
+      <p class="text-[var(--text-muted)] leading-relaxed">
+        Unduh seluruh daftar barang beserta kategori, stok, harga beli/jual, berat, diskon, letak rak, dan keterangan dalam format standar yang kompatibel dengan Excel &amp; Kasir Pintar.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="primary" size="sm" onclick={() => handleExportData('csv')}>
+          <Download class="w-3.5 h-3.5" />
+          <span>Export CSV (Excel / Kasir Pintar)</span>
+        </Button>
+        <Button variant="secondary" size="sm" onclick={() => handleExportData('json')}>
+          <Download class="w-3.5 h-3.5" />
+          <span>Export JSON</span>
+        </Button>
+        <Button variant="ghost" size="sm" onclick={handleDownloadTemplate}>
+          <FileSpreadsheet class="w-3.5 h-3.5" />
+          <span>Unduh Template CSV</span>
+        </Button>
+      </div>
+    </div>
+
+    <!-- Import Section -->
+    <div class="p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3">
+      <div class="flex items-center gap-2 font-bold text-sm text-[var(--text-primary)]">
+        <Upload class="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <span>Import Data Produk (CSV / JSON)</span>
+      </div>
+      <p class="text-[var(--text-muted)] leading-relaxed">
+        Mendukung langsung file export dari <strong>Kasir Pintar</strong> (<code class="font-mono">kode_barang, nama_barang, kategori, stok, harga_beli, harga_jual, berat, diskon, keterangan</code>) maupun template POSTdinus. Kategori yang belum ada akan dibuat otomatis.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label for="import-file-input" class="block font-semibold mb-1">Pilih File (.csv / .json)</label>
+          <input
+            id="import-file-input"
+            type="file"
+            accept=".csv,.json,text/csv,application/json"
+            onchange={handleImportFileChange}
+            class="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--brand)] file:text-white hover:file:opacity-90 cursor-pointer"
+          />
+        </div>
+        <div>
+          <label for="import-mode-select" class="block font-semibold mb-1">Mode Saat Barcode Sudah Ada</label>
+          <select
+            id="import-mode-select"
+            bind:value={importMode}
+            class="w-full h-9 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)]"
+          >
+            <option value="upsert">Tambah Baru &amp; Update yang Ada (Rekomendasi)</option>
+            <option value="skip">Hanya Tambah Baru (Lewati Duplikat)</option>
+            <option value="update">Hanya Update Produk yang Sudah Ada</option>
+          </select>
+        </div>
+      </div>
+
+      {#if importRows.length > 0}
+        <div class="space-y-2 pt-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-semibold text-emerald-600 dark:text-emerald-400">
+              Siap impor: {importRows.length} produk dari {importFileName}
+            </span>
+            <span class="text-[var(--text-muted)]">Preview 5 baris pertama</span>
+          </div>
+          <div class="overflow-x-auto border border-[var(--border-subtle)] rounded-lg">
+            <table class="w-full text-left text-[11px]">
+              <thead class="bg-[var(--bg-subtle)] text-[var(--text-muted)]">
+                <tr>
+                  <th class="p-2">Kode</th>
+                  <th class="p-2">Nama Barang</th>
+                  <th class="p-2">Kategori</th>
+                  <th class="p-2 text-right">Stok</th>
+                  <th class="p-2 text-right">Harga Beli</th>
+                  <th class="p-2 text-right">Harga Jual</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border-subtle)]">
+                {#each importRows.slice(0, 5) as r}
+                  <tr>
+                    <td class="p-2 font-mono">{r.kode_barang ?? r.barcode_barang ?? r.sku ?? '-'}</td>
+                    <td class="p-2 font-semibold">{r.nama_barang ?? r.name ?? '-'}</td>
+                    <td class="p-2">{r.kategori ?? r.category ?? '-'}</td>
+                    <td class="p-2 text-right tabular-nums">{r.stok ?? r.stok_barang ?? r.quantity ?? 0}</td>
+                    <td class="p-2 text-right tabular-nums">{r.harga_beli ?? r.harga_modal ?? r.purchase_price ?? 0}</td>
+                    <td class="p-2 text-right tabular-nums font-semibold">{r.harga_jual ?? r.sell_price ?? 0}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {/if}
+
+      {#if importResult}
+        <div class="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 space-y-1">
+          <div class="font-bold">Ringkasan Hasil Impor ({importResult.total} baris):</div>
+          <div class="flex flex-wrap gap-3 text-[11px]">
+            <span>Ditambahkan: <strong>{importResult.inserted}</strong></span>
+            <span>Diperbarui: <strong>{importResult.updated}</strong></span>
+            <span>Dilewati: <strong>{importResult.skipped}</strong></span>
+            <span>Kategori Baru: <strong>{importResult.categoriesCreated}</strong></span>
+            {#if importResult.errors.length > 0}
+              <span class="text-rose-600 dark:text-rose-400">Error: <strong>{importResult.errors.length}</strong></span>
+            {/if}
+          </div>
+          {#if importResult.errors.length > 0}
+            <ul class="list-disc pl-4 text-[11px] text-rose-600 dark:text-rose-400 max-h-24 overflow-y-auto pt-1">
+              {#each importResult.errors.slice(0, 10) as err}
+                <li>Baris {err.row} ({err.name || 'tanpa nama'}): {err.error}</li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="flex justify-end gap-2 pt-2">
+        <Button variant="ghost" size="sm" onclick={() => (exportImportOpen = false)}>Tutup</Button>
+        <Button
+          variant="primary"
+          size="sm"
+          loading={importLoading}
+          disabled={importRows.length === 0 || importLoading}
+          onclick={handleExecuteImport}
+        >
+          <Upload class="w-3.5 h-3.5" />
+          <span>Mulai Impor ({importRows.length} produk)</span>
+        </Button>
+      </div>
+    </div>
+  </div>
 </Modal>

@@ -127,6 +127,36 @@ export const barang = sqliteTable("barang", {
         text("expired_date"),
     harga_grosir_json:
         text("harga_grosir_json"),
+    berat:
+        real("berat")
+        .notNull()
+        .default(0),
+    barang_jasa:
+        integer("barang_jasa")
+        .notNull()
+        .default(0),
+    diskon:
+        real("diskon")
+        .notNull()
+        .default(0),
+    type_diskon:
+        integer("type_diskon")
+        .notNull()
+        .default(0),
+    jenis_harga:
+        text("jenis_harga")
+        .notNull()
+        .default("default"),
+    letak_rak:
+        text("letak_rak"),
+    keterangan:
+        text("keterangan"),
+    tampil_di_toko:
+        integer("tampil_di_toko")
+        .notNull()
+        .default(0),
+    external_id:
+        text("external_id"),
     created_ms:
         integer("created_ms")
         .notNull(),

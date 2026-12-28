@@ -22,6 +22,7 @@ desktop/staging/
 mobile/node_modules/
 release-desktop/
 release-android/
+exports/
 
 config.json
 .env

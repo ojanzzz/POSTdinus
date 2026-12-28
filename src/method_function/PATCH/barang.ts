@@ -54,6 +54,15 @@ export default async function(req: Request, token: string) {
     const stok_minimum = user_input.get("stok_minimum") !== null ? Number(user_input.get("stok_minimum")) : 5;
     const expired_date = user_input.get("expired_date") || null;
     const harga_grosir_json = user_input.get("harga_grosir_json") || null;
+    const berat = Number(user_input.get("berat") || 0);
+    const barang_jasa = Number(user_input.get("barang_jasa") || 0) === 1 ? 1 : 0;
+    const diskon = Number(user_input.get("diskon") || 0);
+    const type_diskon = Number(user_input.get("type_diskon") || 0) === 1 ? 1 : 0;
+    const jenis_harga = (user_input.get("jenis_harga") || "default").trim() || "default";
+    const letak_rak = (user_input.get("letak_rak") || "").trim() || null;
+    const keterangan = (user_input.get("keterangan") || "").trim() || null;
+    const tampil_di_toko = Number.isNaN(Number(user_input.get("tampil_di_toko"))) ? 0 : Number(user_input.get("tampil_di_toko") || 0);
+    const external_id = (user_input.get("external_id") || "").trim() || null;
 
     if (
         Number.isNaN(id) || !id ||
@@ -78,6 +87,15 @@ export default async function(req: Request, token: string) {
         stok_minimum: Number.isNaN(stok_minimum) ? 5 : stok_minimum,
         expired_date,
         harga_grosir_json,
+        berat: Number.isNaN(berat) ? 0 : berat,
+        barang_jasa,
+        diskon: Number.isNaN(diskon) ? 0 : diskon,
+        type_diskon,
+        jenis_harga,
+        letak_rak,
+        keterangan,
+        tampil_di_toko,
+        external_id,
         modified_ms: now
     };
     if (canSeeProfit) {
@@ -112,6 +130,15 @@ export default async function(req: Request, token: string) {
             stok_minimum,
             expired_date,
             harga_grosir_json,
+            berat: Number.isNaN(berat) ? 0 : berat,
+            barang_jasa,
+            diskon: Number.isNaN(diskon) ? 0 : diskon,
+            type_diskon,
+            jenis_harga,
+            letak_rak,
+            keterangan,
+            tampil_di_toko,
+            external_id,
             modified_ms: now
         }
     }));

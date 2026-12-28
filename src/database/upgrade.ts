@@ -41,6 +41,16 @@ export async function ensureSchemaUpgrades(db: any, dbType: DatabaseType) {
         await ensureSqliteColumn(db, "barang", "stok_minimum", "REAL NOT NULL DEFAULT 5");
         await ensureSqliteColumn(db, "barang", "expired_date", "TEXT");
         await ensureSqliteColumn(db, "barang", "harga_grosir_json", "TEXT");
+        // Kasir Pintar compatible product columns
+        await ensureSqliteColumn(db, "barang", "berat", "REAL NOT NULL DEFAULT 0");
+        await ensureSqliteColumn(db, "barang", "barang_jasa", "INTEGER NOT NULL DEFAULT 0");
+        await ensureSqliteColumn(db, "barang", "diskon", "REAL NOT NULL DEFAULT 0");
+        await ensureSqliteColumn(db, "barang", "type_diskon", "INTEGER NOT NULL DEFAULT 0");
+        await ensureSqliteColumn(db, "barang", "jenis_harga", "TEXT NOT NULL DEFAULT 'default'");
+        await ensureSqliteColumn(db, "barang", "letak_rak", "TEXT");
+        await ensureSqliteColumn(db, "barang", "keterangan", "TEXT");
+        await ensureSqliteColumn(db, "barang", "tampil_di_toko", "INTEGER NOT NULL DEFAULT 0");
+        await ensureSqliteColumn(db, "barang", "external_id", "TEXT");
 
         // penjualan columns
         await ensureSqliteColumn(db, "penjualan", "diskon_total", "INTEGER NOT NULL DEFAULT 0");
