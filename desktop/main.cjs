@@ -222,11 +222,18 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     // Izinkan popup internal (mis. Customer Display / preview cetak) di window Electron
     if (url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost")) {
+      const isCustomerDisplay = url.includes("/customer-display");
       return {
         action: "allow",
         overrideBrowserWindowOptions: {
+          width: isCustomerDisplay ? 1100 : 1024,
+          height: isCustomerDisplay ? 720 : 700,
+          minWidth: isCustomerDisplay ? 800 : 600,
+          minHeight: isCustomerDisplay ? 540 : 480,
           autoHideMenuBar: true,
-          title: "POSTdinus",
+          backgroundColor: "#0e1416",
+          icon: path.join(backendDir, "dist", "favicon.ico"),
+          title: isCustomerDisplay ? "POSTdinus — Layar Pelanggan" : "POSTdinus",
         },
       };
     }

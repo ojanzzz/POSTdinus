@@ -5,6 +5,7 @@
   import { ui } from '../../stores/ui.svelte';
   import { sse } from '../../stores/sse.svelte';
   import { toast } from '../../stores/toast.svelte';
+  import { isAndroidApk, openCustomerDisplayPopup } from '../../utils/platform';
   import {
     LayoutDashboard,
     ShoppingBag,
@@ -61,12 +62,17 @@
     }
   });
 
-  function handleNav(path: string) {
+  function handleNav(path: string, isPopup = false) {
     if (isSseDown) {
       toast.warning(
         'Server terputus (SSE offline). Anda tidak dapat berpindah halaman hingga server online.',
         'Realtime Terputus'
       );
+      return;
+    }
+    if (isPopup || path === '/customer-display') {
+      openCustomerDisplayPopup();
+      ui.closeMobileSidebar();
       return;
     }
     // Jika sedang berada di menu yang sama (current), jangan lakukan apa-apa & jangan munculkan progress
@@ -91,6 +97,8 @@
     path: string;
     icon: any;
     permission: number;
+    popup?: boolean;
+    hideInAndroidApk?: boolean;
   }
 
   interface NavGroup {
@@ -104,7 +112,7 @@
       items: [
         { name: 'Dashboard', path: '/', icon: LayoutDashboard, permission: Permissions.DASHBOARD },
         { name: 'Kasir', path: '/kasir', icon: ShoppingBag, permission: Permissions.KASIR },
-        { name: 'Layar Pelanggan', path: '/customer-display', icon: Monitor, permission: Permissions.KASIR },
+        { name: 'Layar Pelanggan', path: '/customer-display', icon: Monitor, permission: Permissions.KASIR, popup: true, hideInAndroidApk: true },
         { name: 'Member & Poin', path: '/member', icon: Award, permission: Permissions.MANAGE_PEMBUKUAN },
       ],
     },
@@ -142,16 +150,19 @@
     },
   ];
 
+  const inAndroidApk = $derived(isAndroidApk());
+
   const visibleNavGroups = $derived.by(() => {
     const user = auth.user;
-    // Always show all navigation groups for Administrator or if user profile is initializing
-    if (!user || user.role_name === 'Administrator' || (Number(user.permission_level) & Permissions.ADMINISTRATOR)) {
-      return navGroups;
-    }
+    const isAdmin = !user || user.role_name === 'Administrator' || (Number(user.permission_level) & Permissions.ADMINISTRATOR);
     return navGroups
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) => auth.can(item.permission)),
+        items: group.items.filter((item) => {
+          if (item.hideInAndroidApk && inAndroidApk) return false;
+          if (isAdmin) return true;
+          return auth.can(item.permission);
+        }),
       }))
       .filter((group) => group.items.length > 0);
   });
@@ -238,13 +249,13 @@
 
         <div class="space-y-1">
           {#each group.items as item}
-            {@const active = router.matches(item.path)}
+            {@const active = !item.popup && router.matches(item.path)}
             {@const Icon = item.icon}
             <button
               type="button"
-              onclick={() => handleNav(item.path)}
+              onclick={() => handleNav(item.path, item.popup)}
               disabled={isSseDown}
-              title={isSseDown ? 'Server sedang terputus (SSE offline). Navigasi dinonaktifkan.' : item.name}
+              title={isSseDown ? 'Server sedang terputus (SSE offline). Navigasi dinonaktifkan.' : item.popup ? `${item.name} (Buka Jendela Baru)` : item.name}
               class="w-full flex items-center rounded-full text-[13px] font-medium transition-all duration-150 text-left select-none
                 {isCollapsed ? 'justify-center p-3' : 'gap-3 px-4 py-2.5'}
                 {isSseDown

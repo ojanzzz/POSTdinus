@@ -8,6 +8,7 @@
   import { auth } from '../stores/auth.svelte';
   import { sse } from '../stores/sse.svelte';
   import { toast } from '../stores/toast.svelte';
+  import { isAndroidApk, openCustomerDisplayPopup } from '../utils/platform';
   import { api } from '../api/api';
   import { formatRupiah, formatNumber, formatIDR, parseIDR, formatDateTime } from '../utils/format';
   import Button from '../components/ui/Button.svelte';
@@ -1209,16 +1210,18 @@
         <span>{scaleConnected ? (scaleLiveWeight !== null ? `Timbangan: ${scaleLiveWeight}` : 'Timbangan Aktif') : 'Timbangan USB'}</span>
       </button>
 
-      <!-- Customer Display -->
-      <button
-        type="button"
-        onclick={() => window.open('/customer-display', '_blank', 'width=1100,height=720')}
-        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)] transition-all cursor-pointer"
-        title="Buka Layar Pelanggan (Dual Monitor)"
-      >
-        <Monitor class="w-3.5 h-3.5 text-sky-500" />
-        <span>Layar Pelanggan</span>
-      </button>
+      <!-- Customer Display (disembunyikan di APK Android) -->
+      {#if !isAndroidApk()}
+        <button
+          type="button"
+          onclick={() => openCustomerDisplayPopup()}
+          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)] transition-all cursor-pointer"
+          title="Buka Layar Pelanggan (Jendela Popup / Dual Monitor)"
+        >
+          <Monitor class="w-3.5 h-3.5 text-sky-500" />
+          <span>Layar Pelanggan</span>
+        </button>
+      {/if}
     </div>
   </div>
 
