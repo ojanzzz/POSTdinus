@@ -5,7 +5,7 @@
 - **Nama Aplikasi:** POSTdinus
 - **Publisher:** Tdinus.com
 - **App ID:** `com.tdinus.postdinus`
-- **Target Output:** Installer Windows NSIS (`.exe`, x64) di `release-desktop/POSTdinus Setup 2.5.0.exe`
+- **Target Output:** Installer Windows NSIS (`.exe`, x64) di `release-desktop/POSTdinus Setup 2.5.1.exe`
 
 ---
 
@@ -52,7 +52,7 @@ Perintah tersebut akan menjalankan tahapan berikut secara otomatis:
    - Memasang dependensi Electron & `electron-builder`.
 3. `bun run build:win` (`electron-builder --win nsis`):
    - Menghasilkan installer di:
-     - `release-desktop/POSTdinus Setup 2.5.0.exe`
+     - `release-desktop/POSTdinus Setup 2.5.1.exe`
      - Versi unpacked (portabel untuk pengujian cepat): `release-desktop/win-unpacked/POSTdinus.exe`
 
 ---
@@ -71,7 +71,7 @@ bun run desktop:dev
 
 ## Cara Instalasi di Komputer Kasir (Pengguna Akhir)
 
-1. Salin dan jalankan file **`POSTdinus Setup 2.5.0.exe`**.
+1. Salin dan jalankan file **`POSTdinus Setup 2.5.1.exe`**.
 2. Pilih folder instalasi (default: `%LOCALAPPDATA%\Programs\POSTdinus`) lalu klik **Install**.
 3. Setelah selesai, buka **POSTdinus** dari Desktop Shortcut atau Start Menu.
 4. Pada pemakaian pertama, **Setup Wizard** akan muncul otomatis di jendela aplikasi:
