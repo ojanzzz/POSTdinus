@@ -17,6 +17,10 @@ import { user_session_interface } from "../../../user_session/user_session";
 import { global } from "../../../global";
 import { eq } from "drizzle-orm";
 import os from "node:os";
+import path from "node:path";
+import { resolveLocalApkPath } from "../../../connect_page";
+
+const APP_ROOT = path.resolve(import.meta.dir, "../../../..");
 
 export interface NetworkInterfaceInfo {
     name: string;
@@ -24,6 +28,8 @@ export interface NetworkInterfaceInfo {
     family: string;
     mac: string;
     url: string;
+    connect_url: string;
+    apk_download_url: string;
     is_wifi: boolean;
     is_ethernet: boolean;
 }
@@ -57,12 +63,15 @@ export default async function(req: Request, url: URL, user_info: user_session_in
                 const is_wifi = lowerName.includes("wi-fi") || lowerName.includes("wifi") || lowerName.includes("wlan") || lowerName.includes("wireless");
                 const is_ethernet = lowerName.includes("ethernet") || lowerName.includes("eth") || lowerName.includes("lan");
 
+                const baseUrl = `${protocol}://${net.address}${portSuffix}`;
                 interfaces.push({
                     name,
                     ip: net.address,
                     family: net.family,
                     mac: net.mac,
-                    url: `${protocol}://${net.address}${portSuffix}`,
+                    url: baseUrl,
+                    connect_url: `${baseUrl}/connect`,
+                    apk_download_url: `${baseUrl}/download/android.apk`,
                     is_wifi,
                     is_ethernet
                 });
@@ -83,6 +92,7 @@ export default async function(req: Request, url: URL, user_info: user_session_in
 
     const hostname = os.hostname();
     const firewallCmd = `netsh advfirewall firewall add rule name="POSTdinus Server" dir=in action=allow protocol=TCP localport=${port}`;
+    const apkAvailableLocally = resolveLocalApkPath(APP_ROOT) !== null;
 
     return new Response(JSON.stringify({
         status: "ok",
@@ -91,7 +101,9 @@ export default async function(req: Request, url: URL, user_info: user_session_in
         protocol,
         portSuffix,
         is_all_interfaces: true,
+        apk_available_locally: apkAvailableLocally,
         primary_url: interfaces.length > 0 ? interfaces[0].url : `${protocol}://localhost${portSuffix}`,
+        primary_connect_url: interfaces.length > 0 ? interfaces[0].connect_url : `${protocol}://localhost${portSuffix}/connect`,
         interfaces,
         firewall_command: firewallCmd
     }), {

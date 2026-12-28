@@ -43,6 +43,7 @@
     MapPin,
     FileText,
     Save,
+    Download,
     RefreshCw,
     CheckCircle2,
     AlertCircle,
@@ -361,7 +362,7 @@
       if (netRes && netRes.status === 'ok') {
         networkInfo = netRes;
         for (const iface of (netRes.interfaces || [])) {
-          generateQRCodeDataUrl(iface.url, 200)
+          generateQRCodeDataUrl(iface.connect_url || iface.url, 200)
             .then(qr => {
               networkQRCodes[iface.url] = qr;
             })
@@ -459,7 +460,7 @@
       if (res && res.status === 'ok') {
         networkInfo = res;
         for (const iface of (res.interfaces || [])) {
-          generateQRCodeDataUrl(iface.url, 200)
+          generateQRCodeDataUrl(iface.connect_url || iface.url, 200)
             .then(qr => {
               networkQRCodes[iface.url] = qr;
             })
@@ -2132,14 +2133,37 @@
                     </div>
                   {/if}
 
-                  <div class="text-xs space-y-1">
-                    <p class="font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5">
+                  <div class="text-xs space-y-1.5">
+                    <p class="font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1.5 flex-wrap">
                       <Smartphone class="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
-                      <span>Scan Cepat dari HP / Tablet Kasir</span>
+                      <span>Scan Cepat (Auto Install / Buka APK)</span>
+                      {#if networkInfo?.apk_available_locally}
+                        <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          APK Offline Siap
+                        </span>
+                      {/if}
                     </p>
                     <p class="text-[11px] text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                      Buka kamera HP kasir atau aplikasi scanner untuk langsung membuka halaman kasir di browser perangkat tanpa perlu mengetik alamat IP secara manual.
+                      Scan dengan kamera HP kasir. Jika aplikasi <strong>POSTdinus Android</strong> sudah terpasang, akan langsung terbuka ke halaman <strong>Login</strong>. Jika belum, installer APK akan otomatis ditawarkan untuk dipasang.
                     </p>
+                    <div class="flex items-center gap-2 pt-0.5 flex-wrap">
+                      <a
+                        href={iface.apk_download_url || `${iface.url}/download/android.apk`}
+                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--md-sys-color-primary)]/10 text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary)]/20 text-[10px] font-semibold transition-colors"
+                      >
+                        <Download class="w-3 h-3" />
+                        <span>Download APK Android</span>
+                      </a>
+                      <a
+                        href={iface.connect_url || `${iface.url}/connect`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] text-[10px] font-semibold transition-colors"
+                      >
+                        <ExternalLink class="w-3 h-3" />
+                        <span>Halaman Koneksi</span>
+                      </a>
+                    </div>
                   </div>
                 </div>
               </div>

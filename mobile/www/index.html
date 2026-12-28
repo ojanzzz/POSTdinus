@@ -161,7 +161,32 @@
       if (!/^https?:\/\//i.test(val)) {
         val = 'http://' + val;
       }
-      return val;
+      try {
+        const parsed = new URL(val);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+        return parsed.origin;
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function saveServer(url) {
+      localStorage.setItem(STORAGE_KEY, url);
+      try {
+        if (window.POSTdinusAndroid && typeof window.POSTdinusAndroid.saveServer === 'function') {
+          window.POSTdinusAndroid.saveServer(url);
+        }
+      } catch (e) {}
+    }
+
+    function getSavedServer() {
+      try {
+        if (window.POSTdinusAndroid && typeof window.POSTdinusAndroid.getSavedServer === 'function') {
+          const fromNative = window.POSTdinusAndroid.getSavedServer();
+          if (fromNative) return fromNative;
+        }
+      } catch (e) {}
+      return localStorage.getItem(STORAGE_KEY) || '';
     }
 
     function showStatus(msg, type) {
@@ -171,10 +196,13 @@
 
     async function tryConnect(url, isAuto) {
       const target = normalizeUrl(url);
-      if (!target) return;
+      if (!target) {
+        showStatus('Alamat server tidak valid. Contoh: http://192.168.1.10:18080', 'error');
+        return;
+      }
 
       btn.disabled = true;
-      btn.textContent = isAuto ? 'Menghubungkan otomatis...' : 'Memeriksa koneksi...';
+      btn.textContent = isAuto ? 'Menghubungkan ke kasir...' : 'Memeriksa koneksi...';
       if (!isAuto) statusEl.className = 'status';
 
       try {
@@ -184,9 +212,9 @@
         clearTimeout(timer);
         if (!res.ok) throw new Error('HTTP ' + res.status);
 
-        localStorage.setItem(STORAGE_KEY, target);
-        showStatus('Terhubung! Membuka POSTdinus...', 'ok');
-        window.location.replace(target);
+        saveServer(target);
+        showStatus('Terhubung! Membuka halaman login POSTdinus...', 'ok');
+        window.location.replace(target + '/login');
       } catch (err) {
         btn.disabled = false;
         btn.textContent = 'Hubungkan ke Kasir';
@@ -197,10 +225,21 @@
       }
     }
 
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      input.value = saved;
-      tryConnect(saved, true);
+    const params = new URLSearchParams(window.location.search);
+    const qrServer = params.get('server');
+    if (qrServer) {
+      const normalizedQr = normalizeUrl(qrServer);
+      if (normalizedQr) {
+        input.value = normalizedQr;
+        saveServer(normalizedQr);
+        tryConnect(normalizedQr, true);
+      }
+    } else {
+      const saved = getSavedServer();
+      if (saved) {
+        input.value = saved;
+        tryConnect(saved, true);
+      }
     }
 
     form.addEventListener('submit', (e) => {

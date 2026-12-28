@@ -46,6 +46,18 @@ for (const dir of ["src", "dist", "config"]) {
 mkdirSync(path.join(backendDir, "database"), { recursive: true });
 cpSync(path.join(rootDir, "database/migrations"), path.join(backendDir, "database/migrations"), { recursive: true });
 
+// 3b. Sertakan APK Android lokal jika tersedia agar HP bisa download & install offline via LAN
+const localApkCandidates = [
+  path.join(rootDir, "release-android", "POSTdinus-2.5.0-debug.apk"),
+  path.join(rootDir, "mobile", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
+];
+const foundApk = localApkCandidates.find((p) => existsSync(p));
+if (foundApk) {
+  mkdirSync(path.join(backendDir, "assets"), { recursive: true });
+  cpSync(foundApk, path.join(backendDir, "assets", "POSTdinus.apk"));
+  console.log("[DESKTOP PREPARE] Bundled offline Android APK dari:", foundApk);
+}
+
 // 4. Install hanya production dependencies di staging backend
 console.log("[DESKTOP PREPARE] Memasang production dependencies backend...");
 const installRes = Bun.spawnSync([bunExe, "install", "--production"], {

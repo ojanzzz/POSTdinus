@@ -22,6 +22,12 @@ const APP_ROOT = path.resolve(import.meta.dir, "..");
 import { parse_cookie, mime_types } from "./utils/utils";
 import { sse_server } from "./sse_server/sse_server";
 import { rate_limit } from "./rate_limit/rate_limit";
+import {
+    ANDROID_APK_FALLBACK_URL,
+    ANDROID_APK_FILENAME,
+    renderConnectPage,
+    resolveLocalApkPath,
+} from "./connect_page";
 
 let is_server_closed = false;
 let bun_serve: any;
@@ -100,6 +106,35 @@ export function main() {
                     status: 200,
                     headers: { "Content-Type": "text/plain; charset=utf-8" }
                 }), req);
+            }
+
+            if (pathname === "/connect") {
+                const userAgent = req.headers.get("user-agent") || "";
+                const hasLocalApk = resolveLocalApkPath(APP_ROOT) !== null;
+                return new Response(renderConnectPage(url, userAgent, hasLocalApk), {
+                    status: 200,
+                    headers: {
+                        "Content-Type": "text/html; charset=utf-8",
+                        "Cache-Control": "no-store",
+                    }
+                });
+            }
+
+            if (pathname === "/download/android.apk") {
+                const localApk = resolveLocalApkPath(APP_ROOT);
+                if (localApk) {
+                    const apkFile = Bun.file(localApk);
+                    return new Response(apkFile.stream(), {
+                        status: 200,
+                        headers: {
+                            "Content-Type": "application/vnd.android.package-archive",
+                            "Content-Disposition": `attachment; filename="${ANDROID_APK_FILENAME}"`,
+                            "Content-Length": String(apkFile.size),
+                            "Cache-Control": "no-cache",
+                        }
+                    });
+                }
+                return Response.redirect(ANDROID_APK_FALLBACK_URL, 302);
             }
 
             // API routes
