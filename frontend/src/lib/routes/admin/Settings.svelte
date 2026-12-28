@@ -35,6 +35,7 @@
     type CashDrawerConfig,
     DEFAULT_CASHDRAWER_CONFIG
   } from '../../utils/cashdrawer';
+  import { isDesktopApp } from '../../utils/platform';
   import {
     Settings,
     Store,
@@ -192,6 +193,79 @@
   let networkQRCodes = $state<Record<string, string>>({});
   let copiedNetworkUrl = $state<string | null>(null);
   let copiedFirewallCmd = $state(false);
+
+  // Desktop Auto-Updater state (GitHub Releases)
+  const inDesktopApp = isDesktopApp();
+  let desktopVersion = $state('2.5.1');
+  let checkingUpdate = $state(false);
+  let downloadingUpdate = $state(false);
+  let updateProgress = $state(0);
+  let updateInfo = $state<{
+    ok: boolean;
+    currentVersion: string;
+    latestVersion?: string;
+    hasUpdate: boolean;
+    releaseUrl?: string;
+    releaseNotes?: string;
+    error?: string;
+    asset?: { name: string; url: string; size: number } | null;
+  } | null>(null);
+  let unsubUpdateProgress: (() => void) | null = null;
+
+  async function initDesktopUpdaterInfo() {
+    if (!inDesktopApp) return;
+    try {
+      const bridge = (window as any).postdinusDesktop;
+      if (typeof bridge?.getVersion === 'function') {
+        desktopVersion = await bridge.getVersion();
+      }
+      if (typeof bridge?.onUpdateProgress === 'function') {
+        unsubUpdateProgress = bridge.onUpdateProgress((prog: any) => {
+          updateProgress = Number(prog?.percent || 0);
+        });
+      }
+    } catch {}
+  }
+
+  async function handleCheckDesktopUpdate() {
+    const bridge = (window as any).postdinusDesktop;
+    if (!bridge?.checkForUpdates) return;
+    checkingUpdate = true;
+    try {
+      const res = await bridge.checkForUpdates();
+      updateInfo = res;
+      if (!res.ok) {
+        toast.warning(res.error || 'Tidak dapat memeriksa pembaruan saat ini (mode offline).');
+      } else if (res.hasUpdate) {
+        toast.info(`Pembaruan baru POSTdinus v${res.latestVersion} tersedia!`);
+      } else {
+        toast.success(`POSTdinus Desktop Anda sudah versi terbaru (v${res.currentVersion}).`);
+      }
+    } catch (err: any) {
+      toast.error('Gagal memeriksa pembaruan: ' + (err?.message || ''));
+    } finally {
+      checkingUpdate = false;
+    }
+  }
+
+  async function handleInstallDesktopUpdate() {
+    const bridge = (window as any).postdinusDesktop;
+    if (!bridge?.downloadAndInstallUpdate || !updateInfo?.asset) return;
+    downloadingUpdate = true;
+    updateProgress = 0;
+    try {
+      const res = await bridge.downloadAndInstallUpdate(updateInfo.asset);
+      if (!res?.ok) {
+        toast.error(res?.error || 'Gagal mengunduh pembaruan.');
+      } else {
+        toast.success('Installer diunduh! Aplikasi akan menutup sebentar untuk memasang update.');
+      }
+    } catch (err: any) {
+      toast.error('Gagal memasang update: ' + (err?.message || ''));
+    } finally {
+      downloadingUpdate = false;
+    }
+  }
 
   // Store form state
   let namaToko = $state('');
@@ -844,6 +918,7 @@
 
   onMount(() => {
     fetchData();
+    initDesktopUpdaterInfo();
     sseUnsub = sse.subscribe((event) => {
       if (event?.code === 'UPDATE_TOKO_SETTING' || event?.code === 'UPDATE_STRUK_SETTING') {
         if (!isSavingStruk) {
@@ -855,6 +930,7 @@
 
   onDestroy(() => {
     if (sseUnsub) sseUnsub();
+    if (unsubUpdateProgress) unsubUpdateProgress();
   });
 </script>
 
@@ -2171,6 +2247,87 @@
           </div>
         {/if}
       </div>
+
+      <!-- Section: Pembaruan Aplikasi Desktop dari GitHub -->
+      {#if inDesktopApp}
+        <div class="rounded-3xl border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] p-6 space-y-4 shadow-2xs">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Download class="w-5 h-5" />
+              </div>
+              <div>
+                <h3 class="text-sm font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-2 flex-wrap">
+                  <span>Pembaruan Aplikasi Desktop (GitHub)</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/50">
+                    v{desktopVersion}
+                  </span>
+                  {#if updateInfo?.ok && !updateInfo.hasUpdate}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                      Versi Terbaru
+                    </span>
+                  {:else if updateInfo?.hasUpdate}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30">
+                      Tersedia v{updateInfo.latestVersion}
+                    </span>
+                  {/if}
+                </h3>
+                <p class="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                  Periksa dan pasang pembaruan POSTdinus Desktop langsung dari GitHub Releases tanpa menghapus data kasir lokal Anda.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={checkingUpdate}
+                disabled={downloadingUpdate}
+                onclick={handleCheckDesktopUpdate}
+                class="rounded-full"
+              >
+                <RefreshCw class="w-3.5 h-3.5" />
+                <span>Periksa Update</span>
+              </Button>
+              {#if updateInfo?.hasUpdate && updateInfo?.asset}
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={downloadingUpdate}
+                  disabled={downloadingUpdate}
+                  onclick={handleInstallDesktopUpdate}
+                  class="rounded-full"
+                >
+                  <Download class="w-3.5 h-3.5" />
+                  <span>{downloadingUpdate ? `Mengunduh ${updateProgress}%` : `Update ke v${updateInfo.latestVersion}`}</span>
+                </Button>
+              {/if}
+            </div>
+          </div>
+
+          {#if downloadingUpdate}
+            <div class="space-y-1.5">
+              <div class="w-full h-2 rounded-full bg-[var(--md-sys-color-surface-container-highest)] overflow-hidden">
+                <div class="h-full bg-sky-500 transition-all duration-200" style="width: {updateProgress}%"></div>
+              </div>
+              <p class="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                Mengunduh installer dari GitHub ({updateProgress}%)... Aplikasi akan terbuka ulang otomatis untuk pemasangan.
+              </p>
+            </div>
+          {/if}
+
+          {#if updateInfo?.hasUpdate && updateInfo.releaseNotes}
+            <div class="p-3 rounded-2xl bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/40 text-xs whitespace-pre-line text-[var(--md-sys-color-on-surface-variant)] max-h-36 overflow-y-auto">
+              {updateInfo.releaseNotes}
+            </div>
+          {:else if updateInfo && !updateInfo.ok}
+            <div class="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
+              {updateInfo.error || 'Mode offline — tidak dapat menghubungi GitHub saat ini.'}
+            </div>
+          {/if}
+        </div>
+      {/if}
 
       <!-- Section: Panduan Menghubungkan Perangkat Lain -->
       <div class="rounded-3xl border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] p-6 space-y-4 shadow-2xs">

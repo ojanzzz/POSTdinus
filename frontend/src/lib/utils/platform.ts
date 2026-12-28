@@ -5,6 +5,11 @@ export function isAndroidApk(): boolean {
   return Boolean((window as any).POSTdinusAndroid);
 }
 
+export function isDesktopApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean((window as any).postdinusDesktop?.isDesktop);
+}
+
 export function openCustomerDisplayPopup(): Window | null {
   if (typeof window === 'undefined') return null;
 

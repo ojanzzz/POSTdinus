@@ -1,6 +1,6 @@
 {
   "name": "postdinus-desktop",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "POSTdinus - Simple & Efficient Point of Sale (PoS) System",
   "author": "Tdinus.com",
   "homepage": "https://tdinus.com",
@@ -20,6 +20,13 @@
     "directories": {
       "output": "../release-desktop"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ojanzzz",
+        "repo": "POSTdinus"
+      }
+    ],
     "files": [
       "main.cjs",
       "preload.cjs",

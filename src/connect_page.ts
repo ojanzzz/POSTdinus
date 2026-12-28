@@ -9,23 +9,38 @@
 ──────────────────────────────────────────────────────────────
 */
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 export const ANDROID_PACKAGE_ID = "com.tdinus.postdinus";
 export const ANDROID_APP_SCHEME = "postdinus";
-export const ANDROID_APK_FILENAME = "POSTdinus-2.5.0.apk";
+export const ANDROID_APK_FILENAME = "POSTdinus-2.5.1.apk";
 export const ANDROID_APK_FALLBACK_URL =
-    "https://github.com/ojanzzz/POSTdinus/releases/download/v2.5.0/POSTdinus-2.5.0-debug.apk";
+    "https://github.com/ojanzzz/POSTdinus/releases/latest/download/POSTdinus-2.5.1-debug.apk";
 
 export function resolveLocalApkPath(appRoot: string): string | null {
-    const candidates = [
+    const directCandidates = [
         path.join(appRoot, "assets", "POSTdinus.apk"),
-        path.join(appRoot, "release-android", "POSTdinus-2.5.0-debug.apk"),
+        path.join(appRoot, "release-android", "POSTdinus-2.5.1-debug.apk"),
     ];
-    for (const candidate of candidates) {
+    for (const candidate of directCandidates) {
         if (existsSync(candidate)) return candidate;
     }
+
+    const releaseDir = path.join(appRoot, "release-android");
+    if (existsSync(releaseDir)) {
+        try {
+            const apks = readdirSync(releaseDir)
+                .filter((f) => f.toLowerCase().endsWith(".apk"))
+                .map((f) => {
+                    const full = path.join(releaseDir, f);
+                    return { full, mtime: statSync(full).mtimeMs };
+                })
+                .sort((a, b) => b.mtime - a.mtime);
+            if (apks.length > 0) return apks[0].full;
+        } catch {}
+    }
+
     return null;
 }
 

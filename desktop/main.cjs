@@ -1,9 +1,247 @@
-const { app, BrowserWindow, dialog, Menu, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
 const http = require("node:http");
+const https = require("node:https");
+const os = require("node:os");
+
+const GITHUB_OWNER = "ojanzzz";
+const GITHUB_REPO = "POSTdinus";
+const ALLOWED_UPDATE_HOSTS = new Set([
+  "github.com",
+  "api.github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+]);
+
+function compareSemver(a, b) {
+  const pa = String(a || "0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
+  }
+  return 0;
+}
+
+function isAllowedUpdateUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:") return false;
+    return ALLOWED_UPDATE_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function fetchJson(url, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        headers: {
+          "User-Agent": `POSTdinus-Desktop/${app.getVersion()}`,
+          Accept: "application/vnd.github+json",
+        },
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          if (!isAllowedUpdateUrl(res.headers.location)) {
+            return reject(new Error("Redirect URL tidak diizinkan."));
+          }
+          return resolve(fetchJson(res.headers.location, timeoutMs));
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error(`GitHub API HTTP ${res.statusCode}`));
+        }
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => {
+          try {
+            resolve(JSON.parse(body));
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on("error", reject);
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error("Timeout menghubungi server GitHub."));
+    });
+  });
+}
+
+function downloadFile(url, destPath, onProgress, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirects > 5) return reject(new Error("Terlalu banyak redirect saat mengunduh update."));
+    if (!isAllowedUpdateUrl(url)) return reject(new Error("Sumber unduhan update tidak diizinkan."));
+
+    const req = https.get(
+      url,
+      { headers: { "User-Agent": `POSTdinus-Desktop/${app.getVersion()}` } },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          return resolve(downloadFile(res.headers.location, destPath, onProgress, redirects + 1));
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error(`Gagal mengunduh update (HTTP ${res.statusCode})`));
+        }
+
+        const total = parseInt(res.headers["content-length"] || "0", 10) || 0;
+        let received = 0;
+        const fileStream = fs.createWriteStream(destPath);
+
+        res.on("data", (chunk) => {
+          received += chunk.length;
+          if (onProgress) {
+            const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0;
+            onProgress({ received, total, percent });
+          }
+        });
+
+        res.pipe(fileStream);
+        fileStream.on("finish", () => {
+          fileStream.close(() => resolve({ destPath, size: received }));
+        });
+        fileStream.on("error", (err) => {
+          fs.unlink(destPath, () => {});
+          reject(err);
+        });
+      }
+    );
+    req.on("error", (err) => {
+      fs.unlink(destPath, () => {});
+      reject(err);
+    });
+    req.setTimeout(60000, () => {
+      req.destroy(new Error("Koneksi timeout saat mengunduh installer."));
+    });
+  });
+}
+
+async function checkForGitHubUpdate() {
+  const currentVersion = app.getVersion();
+  const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+  const release = await fetchJson(apiUrl);
+  const latestTag = String(release.tag_name || "").trim();
+  const latestVersion = latestTag.replace(/^v/i, "");
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const winAsset = assets.find((a) => /\.exe$/i.test(String(a.name || "")) && !/blockmap/i.test(String(a.name || "")));
+  const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0 && winAsset?.browser_download_url);
+
+  return {
+    ok: true,
+    currentVersion,
+    latestVersion: latestVersion || currentVersion,
+    tagName: latestTag,
+    hasUpdate,
+    releaseUrl: release.html_url || `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`,
+    releaseNotes: String(release.body || "").trim(),
+    publishedAt: release.published_at || "",
+    asset: winAsset
+      ? {
+          name: winAsset.name,
+          url: winAsset.browser_download_url,
+          size: Number(winAsset.size || 0),
+        }
+      : null,
+  };
+}
+
+let isUpdating = false;
+async function performDownloadAndInstall(asset, onProgress) {
+  if (isUpdating) return { ok: false, error: "Proses pembaruan sedang berjalan." };
+  if (!asset || !asset.url || !isAllowedUpdateUrl(asset.url)) {
+    return { ok: false, error: "URL installer pembaruan tidak valid." };
+  }
+
+  isUpdating = true;
+  const safeName = String(asset.name || "POSTdinus-Setup.exe").replace(/[^a-zA-Z0-9._-]/g, "_");
+  const destPath = path.join(os.tmpdir(), safeName);
+
+  try {
+    const result = await downloadFile(asset.url, destPath, (prog) => {
+      if (onProgress) onProgress(prog);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("updater:progress", prog);
+        if (prog.percent > 0) {
+          mainWindow.setProgressBar(prog.percent / 100);
+        }
+      }
+    });
+
+    if (asset.size > 0 && result.size !== asset.size) {
+      fs.unlink(destPath, () => {});
+      throw new Error(`Ukuran file tidak sesuai (${result.size} vs ${asset.size} bytes).`);
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(-1);
+    }
+
+    isQuitting = true;
+    stopBackend();
+
+    spawn(destPath, [], {
+      detached: true,
+      stdio: "ignore",
+    }).unref();
+
+    setTimeout(() => app.quit(), 400);
+    return { ok: true, path: destPath };
+  } catch (err) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(-1);
+    }
+    return { ok: false, error: err?.message || String(err) };
+  } finally {
+    isUpdating = false;
+  }
+}
+
+async function silentStartupUpdateCheck() {
+  try {
+    const info = await checkForGitHubUpdate();
+    if (!info.hasUpdate || !info.asset || !mainWindow || mainWindow.isDestroyed()) return;
+
+    const sizeMb = info.asset.size > 0 ? ` (${(info.asset.size / 1048576).toFixed(1)} MB)` : "";
+    const choice = await dialog.showMessageBox(mainWindow, {
+      type: "info",
+      title: "Pembaruan POSTdinus Tersedia",
+      message: `Versi baru POSTdinus v${info.latestVersion} tersedia (saat ini v${info.currentVersion}).`,
+      detail: `Installer akan diunduh dari GitHub${sizeMb} dan dipasang otomatis tanpa menghapus data kasir Anda.\n\n${info.releaseNotes ? info.releaseNotes.slice(0, 400) : ""}`,
+      buttons: ["Perbarui Sekarang", "Nanti Saja"],
+      defaultId: 0,
+      cancelId: 1,
+    });
+
+    if (choice.response === 0) {
+      mainWindow.setTitle(`POSTdinus — Mengunduh Update v${info.latestVersion}...`);
+      const res = await performDownloadAndInstall(info.asset, (p) => {
+        if (mainWindow && !mainWindow.isDestroyed() && p.percent > 0) {
+          mainWindow.setTitle(`POSTdinus — Mengunduh Update v${info.latestVersion} (${p.percent}%)`);
+        }
+      });
+      if (!res.ok && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setTitle("POSTdinus");
+        dialog.showErrorBox("Gagal Memperbarui POSTdinus", res.error || "Terjadi kesalahan saat mengunduh pembaruan.");
+      }
+    }
+  } catch {
+    // Offline atau GitHub tidak terjangkau: abaikan diam-diam agar kasir tetap berjalan normal
+  }
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -256,11 +494,38 @@ app.on("second-instance", () => {
 });
 
 app.whenReady().then(async () => {
+  ipcMain.handle("app:get-version", () => app.getVersion());
+  ipcMain.handle("app:open-external", async (_e, url) => {
+    if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+      await shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
+  ipcMain.handle("updater:check", async () => {
+    try {
+      return await checkForGitHubUpdate();
+    } catch (err) {
+      return {
+        ok: false,
+        currentVersion: app.getVersion(),
+        hasUpdate: false,
+        error: err?.message || "Tidak dapat terhubung ke server GitHub (mode offline).",
+      };
+    }
+  });
+  ipcMain.handle("updater:download-install", async (_e, asset) => {
+    return await performDownloadAndInstall(asset);
+  });
+
   const win = createWindow();
   try {
     const startUrl = await startBackend();
     if (win && !win.isDestroyed()) {
       win.loadURL(startUrl);
+      if (app.isPackaged) {
+        setTimeout(() => silentStartupUpdateCheck(), 4500);
+      }
     }
   } catch (err) {
     dialog.showErrorBox("Gagal Menjalankan POSTdinus", err?.message || String(err));

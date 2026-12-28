@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
 const rootDir = path.resolve(import.meta.dir, "..");
@@ -46,12 +46,23 @@ for (const dir of ["src", "dist", "config"]) {
 mkdirSync(path.join(backendDir, "database"), { recursive: true });
 cpSync(path.join(rootDir, "database/migrations"), path.join(backendDir, "database/migrations"), { recursive: true });
 
-// 3b. Sertakan APK Android lokal jika tersedia agar HP bisa download & install offline via LAN
-const localApkCandidates = [
-  path.join(rootDir, "release-android", "POSTdinus-2.5.0-debug.apk"),
-  path.join(rootDir, "mobile", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
-];
-const foundApk = localApkCandidates.find((p) => existsSync(p));
+// 3b. Sertakan APK Android lokal terbaru jika tersedia agar HP bisa download & install offline via LAN
+let foundApk = null;
+const releaseAndroidDir = path.join(rootDir, "release-android");
+if (existsSync(releaseAndroidDir)) {
+  const apks = readdirSync(releaseAndroidDir)
+    .filter((f) => f.toLowerCase().endsWith(".apk"))
+    .map((f) => {
+      const full = path.join(releaseAndroidDir, f);
+      return { full, mtime: statSync(full).mtimeMs };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+  if (apks.length > 0) foundApk = apks[0].full;
+}
+if (!foundApk) {
+  const gradleApk = path.join(rootDir, "mobile", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+  if (existsSync(gradleApk)) foundApk = gradleApk;
+}
 if (foundApk) {
   mkdirSync(path.join(backendDir, "assets"), { recursive: true });
   cpSync(foundApk, path.join(backendDir, "assets", "POSTdinus.apk"));
