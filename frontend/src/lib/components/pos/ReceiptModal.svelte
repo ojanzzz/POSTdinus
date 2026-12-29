@@ -5,7 +5,7 @@
   import { auth } from '../../stores/auth.svelte';
   import { api } from '../../api/api';
   import { sse } from '../../stores/sse.svelte';
-  import { renderReceiptHtml, sanitizeReceiptHtml, type StoreInfo } from '../../utils/receipt';
+  import { renderReceiptHtml, printReceiptFast, type StoreInfo } from '../../utils/receipt';
   import { Printer, Check, ArrowLeft, RefreshCw, AlertCircle } from 'lucide-svelte';
   import type { ReceiptData } from './PaymentModal.svelte';
 
@@ -27,46 +27,19 @@
 
   let strukTemplate = $state<string | null>(null);
   let receiptEnabledState = $state(true);
+  let strukCompactMode = $state(false);
+  let strukSilentPrint = $state(true);
+  let strukPaperWidth = $state<'58mm' | '80mm'>('58mm');
 
   let isReceiptEnabled = $derived(propReceiptEnabled !== undefined ? propReceiptEnabled : receiptEnabledState);
 
   let sseUnsub: (() => void) | null = null;
 
-  function handlePrint() {
+  async function handlePrint() {
     if (!isReceiptEnabled) return;
-
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
-      doc.open();
-      doc.write(sanitizeReceiptHtml(receiptHtml));
-      doc.close();
-      iframe.contentWindow?.focus();
-      setTimeout(() => {
-        handleClose();
-        try {
-          iframe.contentWindow?.print();
-        } catch (err) {
-          console.error('Print error:', err);
-        }
-        setTimeout(() => {
-          if (iframe.parentNode) {
-            iframe.parentNode.removeChild(iframe);
-          }
-        }, 1000);
-      }, 100);
-    } else {
-      handleClose();
-      window.print();
-    }
+    const htmlToPrint = receiptHtml;
+    handleClose();
+    await printReceiptFast(htmlToPrint, { silentPrint: strukSilentPrint });
   }
 
   function handleClose() {
@@ -97,14 +70,33 @@
   });
 
   const receiptHtml = $derived(
-    renderReceiptHtml(strukTemplate, data, storeInfo)
+    renderReceiptHtml(strukTemplate, data, storeInfo, {
+      compact_mode: strukCompactMode,
+      paper_width: strukPaperWidth,
+    })
   );
 
   async function loadStrukTemplate() {
     try {
-      const res = await api.get<{ store_struk?: string | null; content?: string | null; enabled?: boolean | string | null }>('/api/settings/struk');
+      const res = await api.get<{
+        store_struk?: string | null;
+        content?: string | null;
+        enabled?: boolean | string | null;
+        compact_mode?: boolean | string | null;
+        silent_print?: boolean | string | null;
+        paper_width?: string | null;
+      }>('/api/settings/struk');
       if (res && res.enabled !== undefined && res.enabled !== null) {
         receiptEnabledState = String(res.enabled).toLowerCase() === 'true' || res.enabled === true;
+      }
+      if (res?.compact_mode !== undefined && res.compact_mode !== null) {
+        strukCompactMode = String(res.compact_mode).toLowerCase() === 'true' || res.compact_mode === true;
+      }
+      if (res?.silent_print !== undefined && res.silent_print !== null) {
+        strukSilentPrint = String(res.silent_print).toLowerCase() === 'true' || res.silent_print === true;
+      }
+      if (res?.paper_width === '80mm' || res?.paper_width === '58mm') {
+        strukPaperWidth = res.paper_width;
       }
       const val = res?.store_struk ?? res?.content;
       if (val && val.trim()) {
@@ -126,6 +118,15 @@
         }
         if (event?.data?.content) {
           strukTemplate = event.data.content;
+        }
+        if (event?.data?.compact_mode !== undefined) {
+          strukCompactMode = String(event.data.compact_mode).toLowerCase() === 'true' || event.data.compact_mode === true;
+        }
+        if (event?.data?.silent_print !== undefined) {
+          strukSilentPrint = String(event.data.silent_print).toLowerCase() === 'true' || event.data.silent_print === true;
+        }
+        if (event?.data?.paper_width === '80mm' || event?.data?.paper_width === '58mm') {
+          strukPaperWidth = event.data.paper_width;
         }
       }
     });

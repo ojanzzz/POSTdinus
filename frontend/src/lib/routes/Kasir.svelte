@@ -20,6 +20,7 @@
   import TablePagination from '../components/ui/TablePagination.svelte';
   import Modal from '../components/ui/Modal.svelte';
   import { triggerCashDrawer, DEFAULT_CASHDRAWER_CONFIG } from '../utils/cashdrawer';
+  import { renderReceiptHtml, printReceiptFast, type StoreInfo } from '../utils/receipt';
   import {
     ShoppingBag,
     ScanBarcode,
@@ -514,13 +515,42 @@
   }
 
   let isReceiptEnabled = $state(true);
+  let strukTemplate = $state<string | null>(null);
+  let strukAutoPrint = $state(false);
+  let strukSilentPrint = $state(true);
+  let strukCompactMode = $state(false);
+  let strukPaperWidth = $state<'58mm' | '80mm'>('58mm');
   let sseUnsub: (() => void) | null = null;
 
   async function checkReceiptSetting() {
     try {
-      const res = await api.get<{ enabled?: boolean | string | null }>('/api/settings/struk');
+      const res = await api.get<{
+        enabled?: boolean | string | null;
+        content?: string | null;
+        store_struk?: string | null;
+        auto_print?: boolean | string | null;
+        silent_print?: boolean | string | null;
+        compact_mode?: boolean | string | null;
+        paper_width?: string | null;
+      }>('/api/settings/struk');
       if (res && res.enabled !== undefined && res.enabled !== null) {
         isReceiptEnabled = String(res.enabled).toLowerCase() === 'true' || res.enabled === true;
+      }
+      if (res?.auto_print !== undefined && res.auto_print !== null) {
+        strukAutoPrint = String(res.auto_print).toLowerCase() === 'true' || res.auto_print === true;
+      }
+      if (res?.silent_print !== undefined && res.silent_print !== null) {
+        strukSilentPrint = String(res.silent_print).toLowerCase() === 'true' || res.silent_print === true;
+      }
+      if (res?.compact_mode !== undefined && res.compact_mode !== null) {
+        strukCompactMode = String(res.compact_mode).toLowerCase() === 'true' || res.compact_mode === true;
+      }
+      if (res?.paper_width === '80mm' || res?.paper_width === '58mm') {
+        strukPaperWidth = res.paper_width;
+      }
+      const val = res?.store_struk ?? res?.content;
+      if (val && val.trim()) {
+        strukTemplate = val;
       }
     } catch {}
   }
@@ -558,8 +588,25 @@
     }
 
     sseUnsub = sse.subscribe((event) => {
-      if (event?.code === 'UPDATE_STRUK_SETTING' && event?.data?.enabled !== undefined) {
-        isReceiptEnabled = String(event.data.enabled).toLowerCase() === 'true' || event.data.enabled === true;
+      if (event?.code === 'UPDATE_STRUK_SETTING' && event?.data) {
+        if (event.data.enabled !== undefined) {
+          isReceiptEnabled = String(event.data.enabled).toLowerCase() === 'true' || event.data.enabled === true;
+        }
+        if (event.data.auto_print !== undefined) {
+          strukAutoPrint = String(event.data.auto_print).toLowerCase() === 'true' || event.data.auto_print === true;
+        }
+        if (event.data.silent_print !== undefined) {
+          strukSilentPrint = String(event.data.silent_print).toLowerCase() === 'true' || event.data.silent_print === true;
+        }
+        if (event.data.compact_mode !== undefined) {
+          strukCompactMode = String(event.data.compact_mode).toLowerCase() === 'true' || event.data.compact_mode === true;
+        }
+        if (event.data.paper_width === '80mm' || event.data.paper_width === '58mm') {
+          strukPaperWidth = event.data.paper_width;
+        }
+        if (event.data.content) {
+          strukTemplate = event.data.content;
+        }
       }
       if (event?.code === 'UPDATE_SUPERVISOR_SETTINGS') {
         auth.fetchPublicInfo();
@@ -1008,10 +1055,27 @@
     paymentModalOpen = true;
   }
 
-  function handlePaymentSuccess(receiptData: ReceiptData, shouldPrint: boolean) {
+  async function handlePaymentSuccess(receiptData: ReceiptData, shouldPrint: boolean) {
     lastReceiptData = receiptData;
     loadShiftStatus();
-    if (shouldPrint) {
+    if (shouldPrint && isReceiptEnabled) {
+      if (strukAutoPrint) {
+        const storeInfo: StoreInfo = {
+          name: auth.publicInfo?.name?.trim() || auth.publicInfo?.store_name?.trim() || 'EXAMPLE MART',
+          desc: auth.publicInfo?.desc?.trim() || auth.publicInfo?.description?.trim() || auth.publicInfo?.store_desc?.trim() || '',
+          address: auth.publicInfo?.address?.trim() || auth.publicInfo?.store_address?.trim() || '',
+          phone_num: auth.publicInfo?.phone_num?.trim() || auth.publicInfo?.no_phone?.trim() || auth.publicInfo?.store_phone_num?.trim() || '',
+          logo: auth.publicInfo?.logo || auth.publicInfo?.store_logo || null,
+        };
+        const html = renderReceiptHtml(strukTemplate, receiptData, storeInfo, {
+          compact_mode: strukCompactMode,
+          paper_width: strukPaperWidth,
+        });
+        focusSearchInput();
+        const ok = await printReceiptFast(html, { silentPrint: strukSilentPrint });
+        if (ok) toast.success('Struk otomatis dicetak!');
+        return;
+      }
       receiptModalOpen = true;
     } else {
       focusSearchInput();

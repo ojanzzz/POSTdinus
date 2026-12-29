@@ -517,6 +517,42 @@ app.whenReady().then(async () => {
   ipcMain.handle("updater:download-install", async (_e, asset) => {
     return await performDownloadAndInstall(asset);
   });
+  ipcMain.handle("print:silent", async (_e, payload) => {
+    const html = typeof payload?.html === "string" ? payload.html : "";
+    if (!html) return { ok: false, error: "Konten struk kosong." };
+    const silent = payload?.options?.silent !== false;
+    let printWin = null;
+    try {
+      printWin = new BrowserWindow({
+        show: false,
+        width: 420,
+        height: 680,
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      });
+      await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      return await new Promise((resolve) => {
+        printWin.webContents.print(
+          {
+            silent,
+            printBackground: true,
+            margins: { marginType: "none" },
+          },
+          (success, failureReason) => {
+            if (printWin && !printWin.isDestroyed()) printWin.close();
+            if (success) resolve({ ok: true });
+            else resolve({ ok: false, error: failureReason || "Gagal mencetak struk." });
+          }
+        );
+      });
+    } catch (err) {
+      if (printWin && !printWin.isDestroyed()) printWin.close();
+      return { ok: false, error: err?.message || String(err) };
+    }
+  });
 
   const win = createWindow();
   try {

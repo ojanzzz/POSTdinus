@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { sse } from '../../stores/sse.svelte';
+  import { dialog } from '../../stores/dialog.svelte';
   import { X } from 'lucide-svelte';
 
   interface Props {
@@ -12,6 +13,7 @@
     closeOnBackdrop?: boolean;
     autoFocusFirstInput?: boolean;
     onclose?: () => void;
+    onconfirm?: () => void;
     children?: Snippet;
     footer?: Snippet;
   }
@@ -25,6 +27,7 @@
     closeOnBackdrop = true,
     autoFocusFirstInput = true,
     onclose,
+    onconfirm,
     children,
     footer,
   }: Props = $props();
@@ -51,9 +54,60 @@
   });
 
   function handleKeydown(e: KeyboardEvent) {
-    if (closeOnEscape && e.key === 'Escape' && open) {
+    if (!open || dialog.isOpen) return;
+
+    if (closeOnEscape && e.key === 'Escape') {
+      e.preventDefault();
       e.stopPropagation();
       handleClose();
+      return;
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          tag === 'BUTTON' ||
+          tag === 'A' ||
+          target.isContentEditable ||
+          target.closest('[role="button"], .cm-editor')
+        ) {
+          return;
+        }
+      }
+
+      if (onconfirm) {
+        e.preventDefault();
+        e.stopPropagation();
+        onconfirm();
+        return;
+      }
+
+      if (modalBoxEl) {
+        const explicitConfirm = modalBoxEl.querySelector<HTMLButtonElement>(
+          '[data-modal-confirm]:not([disabled])'
+        );
+        if (explicitConfirm) {
+          e.preventDefault();
+          e.stopPropagation();
+          explicitConfirm.click();
+          return;
+        }
+
+        if (!target?.closest('form')) {
+          const submitBtn = modalBoxEl.querySelector<HTMLButtonElement>(
+            'button[type="submit"]:not([disabled])'
+          );
+          if (submitBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            submitBtn.click();
+          }
+        }
+      }
     }
   }
 

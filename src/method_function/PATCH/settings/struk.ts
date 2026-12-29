@@ -31,43 +31,61 @@ export default async function(req: Request, token: string) {
         )
     )) return new Response("0", {status: 403});
 
-    const { enabled, content } = await req.json();
+    const body = await req.json();
+    const { enabled, content, auto_print, silent_print, compact_mode, paper_width } = body;
+    const now = Date.now();
 
-    if (
-        content !== undefined || content !== null
-    ) {
-        await db
-            .update(settings)
-            .set({
-                value: String(content),
-                modified_ms: Date.now(),
-            })
-            .where(
-                and(
-                    eq(settings.section, "receipt"),
-                    eq(settings.key, "content"),
-                )
-            );
+    async function upsertReceiptSetting(key: string, value: string, type: string) {
+        const [existing] = await db
+            .select({ id: settings.id })
+            .from(settings)
+            .where(and(eq(settings.section, "receipt"), eq(settings.key, key)))
+            .limit(1);
+        if (existing) {
+            await db
+                .update(settings)
+                .set({ value, type, modified_ms: now })
+                .where(and(eq(settings.section, "receipt"), eq(settings.key, key)));
+        } else {
+            await db.insert(settings).values({
+                section: "receipt",
+                key,
+                value,
+                type,
+                created_ms: now,
+                modified_ms: now,
+            });
+        }
     }
 
-    await db
-        .update(settings)
-        .set({
-            value: String(enabled),
-            modified_ms: Date.now(),
-        })
-        .where(
-            and(
-                eq(settings.section, "receipt"),
-                eq(settings.key, "enabled"),
-            )
-        );
+    if (content !== undefined && content !== null) {
+        await upsertReceiptSetting("content", String(content), "string");
+    }
+
+    await upsertReceiptSetting("enabled", String(Boolean(enabled)), "boolean");
+    if (auto_print !== undefined) {
+        await upsertReceiptSetting("auto_print", String(Boolean(auto_print)), "boolean");
+    }
+    if (silent_print !== undefined) {
+        await upsertReceiptSetting("silent_print", String(Boolean(silent_print)), "boolean");
+    }
+    if (compact_mode !== undefined) {
+        await upsertReceiptSetting("compact_mode", String(Boolean(compact_mode)), "boolean");
+    }
+    if (paper_width !== undefined) {
+        await upsertReceiptSetting("paper_width", paper_width === "80mm" ? "80mm" : "58mm", "string");
+    }
 
     global.sse_clients.broadcast(JSON.stringify({
         type: 8,
         code: "UPDATE_STRUK_SETTING",
         data: {
-            enabled, ...(content ?? {})
+            enabled: Boolean(enabled),
+            content: content !== undefined && content !== null ? String(content) : undefined,
+            auto_print: auto_print !== undefined ? Boolean(auto_print) : undefined,
+            silent_print: silent_print !== undefined ? Boolean(silent_print) : undefined,
+            compact_mode: compact_mode !== undefined ? Boolean(compact_mode) : undefined,
+            paper_width: paper_width === "80mm" ? "80mm" : (paper_width === "58mm" ? "58mm" : undefined),
         }
     }));
 

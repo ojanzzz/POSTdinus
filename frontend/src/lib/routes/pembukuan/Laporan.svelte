@@ -23,6 +23,7 @@
     getTanggalKey
   } from '../../utils/format';
   import { exportLaporanKeuanganToExcel } from '../../utils/excel';
+  import { cycleTabByArrow } from '../../utils/tabs';
   import {
     BarChart3,
     TrendingUp,
@@ -323,6 +324,13 @@
     window.print();
   }
 </script>
+
+<svelte:window
+  onkeydown={(e) =>
+    cycleTabByArrow(e, ['summary', 'penjualan', 'pengeluaran'] as const, activeTab, (t) => {
+      activeTab = t;
+    })}
+/>
 
 <div class="space-y-6 print:hidden">
   <!-- Page Header -->

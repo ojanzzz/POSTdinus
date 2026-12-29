@@ -10,6 +10,7 @@
   import { formatRupiah, formatIDR, parseIDR } from '../../utils/format';
   import { convertToDynamicQRIS, generateQRCodeDataUrl, extractMerchantName } from '../../utils/qris';
   import { triggerCashDrawer, shouldOpenCashDrawer } from '../../utils/cashdrawer';
+  import { cycleTabByArrow } from '../../utils/tabs';
   import {
     CheckCircle2,
     AlertCircle,
@@ -418,6 +419,13 @@
   function handleKeydown(e: KeyboardEvent) {
     if (!open) return;
     if (sse.status !== 'online') return;
+
+    const availableTabs: Array<'cash' | 'qris' | 'card' | 'split'> = isQrisAvailable
+      ? ['cash', 'qris', 'card', 'split']
+      : ['cash', 'card', 'split'];
+    if (cycleTabByArrow(e, availableTabs, activeTab, (t) => (activeTab = t))) {
+      return;
+    }
 
     if (e.key === 'F10') {
       e.preventDefault();

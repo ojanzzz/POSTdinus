@@ -15,9 +15,11 @@
 
     if (e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation();
       dialog.handleConfirm();
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       dialog.handleCancel();
     }
   }

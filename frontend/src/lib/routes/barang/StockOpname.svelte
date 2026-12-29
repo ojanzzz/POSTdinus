@@ -8,6 +8,7 @@
   import { toast } from '../../stores/toast.svelte';
   import { confirmDialog } from '../../stores/dialog.svelte';
   import { formatRupiah, formatNumber, formatDateTime } from '../../utils/format';
+  import { cycleTabByArrow } from '../../utils/tabs';
   import Button from '../../components/ui/Button.svelte';
   import Modal from '../../components/ui/Modal.svelte';
   import Badge from '../../components/ui/Badge.svelte';
@@ -138,6 +139,13 @@
     }
   }
 </script>
+
+<svelte:window
+  onkeydown={(e) =>
+    cycleTabByArrow(e, ['opname', 'shrinkage'] as const, activeTab, (t) => {
+      activeTab = t;
+    })}
+/>
 
 <div class="space-y-5">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

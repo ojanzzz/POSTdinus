@@ -8,6 +8,7 @@
   import { toast } from '../../stores/toast.svelte';
   import { formatRupiah, formatNumber } from '../../utils/format';
   import { exportToExcel } from '../../utils/excel';
+  import { cycleTabByArrow } from '../../utils/tabs';
   import Button from '../../components/ui/Button.svelte';
   import Badge from '../../components/ui/Badge.svelte';
   import { TrendingUp, Award, AlertOctagon, Layers, FileSpreadsheet, RefreshCw } from 'lucide-svelte';
@@ -106,6 +107,13 @@
     }
   }
 </script>
+
+<svelte:window
+  onkeydown={(e) =>
+    cycleTabByArrow(e, ['best', 'slow', 'pareto', 'divisi'] as const, activeTab, (t) => {
+      activeTab = t;
+    })}
+/>
 
 <div class="space-y-5">
   <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

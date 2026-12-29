@@ -15,7 +15,7 @@
 
 import { user_session_interface } from "../../../user_session/user_session";
 import { global } from "../../../global";
-import { and, eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 export default async function(req: Request, url: URL, user_info: user_session_interface) {
     const db = global.database;
@@ -37,24 +37,22 @@ export default async function(req: Request, url: URL, user_info: user_session_in
             value: settings.value
         })
         .from(settings)
-        .where(
-            or(
-                and(
-                    eq(settings.section, "receipt"),
-                    eq(settings.key, "content")
-                ),
-                and(
-                    eq(settings.section, "receipt"),
-                    eq(settings.key, "enabled")
-                )
-            )
-        );
+        .where(eq(settings.section, "receipt"));
 
-    const res_struk = Object.fromEntries(
+    const kv = Object.fromEntries(
         res.map((item: { key: string, value: string }) => [item.key, item.value])
     );
 
-    return new Response(JSON.stringify(res_struk), {
+    const out = {
+        content: kv.content ?? "",
+        enabled: kv.enabled ?? "false",
+        auto_print: kv.auto_print === "true",
+        silent_print: kv.silent_print !== "false",
+        compact_mode: kv.compact_mode === "true",
+        paper_width: kv.paper_width === "80mm" ? "80mm" : "58mm",
+    };
+
+    return new Response(JSON.stringify(out), {
         status: 200,
         headers: { "Content-Type": "application/json" }
     });

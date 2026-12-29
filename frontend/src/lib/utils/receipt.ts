@@ -10,6 +10,11 @@ export interface StoreInfo {
   logo?: string | null;
 }
 
+export interface ReceiptOptions {
+  compact_mode?: boolean;
+  paper_width?: '58mm' | '80mm';
+}
+
 export interface TemplateVariable {
   key: string;
   label: string;
@@ -435,6 +440,43 @@ export const RECEIPT_PRESETS = [
   </div>
 </body>
 </html>`
+  },
+  {
+    id: 'compact_thermal',
+    name: 'Hemat Kertas (58mm Compact)',
+    description: 'Sangat ringkas untuk hemat kertas thermal tanpa spasi berlebih',
+    template: `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @page { margin: 0; size: 58mm auto; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Courier New', monospace; background: #fff; color: #000; display: flex; justify-content: center; }
+    .receipt { width: 58mm; max-width: 100%; padding: 2mm 1.5mm; font-size: 10px; line-height: 1.15; }
+    .c { text-align: center; }
+    .b { font-weight: bold; }
+    .line { border-top: 1px dashed #000; margin: 3px 0; }
+    .row { display: flex; justify-content: space-between; font-size: 10px; line-height: 1.2; }
+    .receipt-logo { max-height: 32px !important; margin-bottom: 2px !important; }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    <div class="c b" style="font-size: 12px;">{{nama_toko}}</div>
+    <div class="c" style="font-size: 9px;">{{alamat_toko}} {{telepon_toko}}</div>
+    <div class="line"></div>
+    <div class="row"><span>{{no_struk}}</span><span>{{tanggal}}</span></div>
+    <div class="row"><span>Kasir: {{kasir}}</span><span>{{payment_method}}</span></div>
+    <div class="line"></div>
+    <div>{{daftar_barang}}</div>
+    <div class="line"></div>
+    <div class="row b" style="font-size: 11px;"><span>TOTAL ({{total_barang}})</span><span>{{total_belanja}}</span></div>
+    <div class="row"><span>Bayar / Kembali</span><span>{{tunai}} / {{kembalian}}</span></div>
+    <div class="c" style="margin-top: 4px; font-size: 9px;">Terima Kasih</div>
+  </div>
+</body>
+</html>`
   }
 ];
 
@@ -480,23 +522,32 @@ export function sanitizeReceiptHtml(htmlContent: string): string {
   });
 }
 
-export function generateItemsHtml(items: Array<{ nama_barang: string; harga_jual: number; jumlah_barang: number; satuan?: string; diskon_item?: number }>): string {
+export function generateItemsHtml(
+  items: Array<{ nama_barang: string; harga_jual: number; jumlah_barang: number; satuan?: string; diskon_item?: number }>,
+  options?: ReceiptOptions
+): string {
   if (!items || items.length === 0) {
     return `<div style="color: #888; text-align: center; padding: 4px 0; font-size: 11px;">(Tidak ada item)</div>`;
   }
+
+  const compact = Boolean(options?.compact_mode);
+  const itemMargin = compact ? '1px' : '4px';
+  const fontSize = compact ? '10px' : '11px';
+  const lineHeight = compact ? '1.15' : '1.35';
+  const discFontSize = compact ? '9px' : '10px';
 
   return items
     .map((item) => {
       const subtotal = Math.max(0, Math.round(item.harga_jual * item.jumlah_barang) - (item.diskon_item || 0));
       const safeName = escapeHtml(item.nama_barang);
       const unitLabel = item.satuan && item.satuan !== 'pcs' ? ` ${escapeHtml(item.satuan)}` : '';
-      const discNote = item.diskon_item && item.diskon_item > 0 ? `<div style="font-size: 10px; color: #555; padding-left: 6px;">Diskon: -${formatRupiah(item.diskon_item)}</div>` : '';
-      return `<div style="margin-bottom: 4px;">
-        <div class="item" style="display: flex; justify-content: space-between; align-items: flex-start; font-size: 11px; line-height: 1.35; gap: 4px;">
+      const discNote = item.diskon_item && item.diskon_item > 0 ? `<div style="font-size: ${discFontSize}; color: #555; padding-left: 4px;">Diskon: -${formatRupiah(item.diskon_item)}</div>` : '';
+      return `<div style="margin-bottom: ${itemMargin};">
+        <div class="item" style="display: flex; justify-content: space-between; align-items: flex-start; font-size: ${fontSize}; line-height: ${lineHeight}; gap: 3px;">
           <span class="item-name" style="flex: 1; min-width: 0; word-break: break-word; overflow-wrap: anywhere; white-space: normal;">${safeName}</span>
-          <span class="item-qty" style="width: 38px; text-align: center; white-space: nowrap; flex-shrink: 0;">${formatNumber(item.jumlah_barang)}${unitLabel}</span>
-          <span class="item-price" style="width: 64px; text-align: right; white-space: nowrap; flex-shrink: 0;">${formatRupiah(item.harga_jual)}</span>
-          <span class="item-total" style="width: 72px; text-align: right; font-weight: bold; white-space: nowrap; flex-shrink: 0;">${formatRupiah(subtotal)}</span>
+          <span class="item-qty" style="width: 34px; text-align: center; white-space: nowrap; flex-shrink: 0;">${formatNumber(item.jumlah_barang)}${unitLabel}</span>
+          <span class="item-price" style="width: 60px; text-align: right; white-space: nowrap; flex-shrink: 0;">${formatRupiah(item.harga_jual)}</span>
+          <span class="item-total" style="width: 68px; text-align: right; font-weight: bold; white-space: nowrap; flex-shrink: 0;">${formatRupiah(subtotal)}</span>
         </div>
         ${discNote}
       </div>`;
@@ -526,9 +577,12 @@ function formatPaymentMethodLabel(data?: Partial<ReceiptData> | null): string {
 export function renderReceiptHtml(
   template: string | null | undefined,
   data?: Partial<ReceiptData> | null,
-  storeInfo?: StoreInfo | null
+  storeInfo?: StoreInfo | null,
+  options?: ReceiptOptions
 ): string {
   let content = template && template.trim() ? template : RECEIPT_PRESETS[0].template;
+  const paperWidth = options?.paper_width === '80mm' ? '80mm' : '58mm';
+  const compactMode = Boolean(options?.compact_mode);
 
   const namaToko = escapeHtml(storeInfo?.name?.trim() || 'EXAMPLE MART');
   const descToko = escapeHtml(storeInfo?.desc?.trim() || '');
@@ -555,7 +609,7 @@ export function renderReceiptHtml(
   ];
 
   const itemsList = data?.items && data.items.length > 0 ? data.items : dummyItems;
-  const daftarBarangHtml = generateItemsHtml(itemsList);
+  const daftarBarangHtml = generateItemsHtml(itemsList, options);
 
   const rawLogo = storeInfo?.logo?.trim() || '';
   const logoHtml = rawLogo
@@ -614,5 +668,122 @@ export function renderReceiptHtml(
 </html>`;
   }
 
+  const thermalStyle = `<style>
+    @page { margin: 0; size: ${paperWidth} auto; }
+    @media print {
+      html, body { margin: 0 !important; padding: 0 !important; }
+    }
+    ${compactMode ? `
+      body { padding: 0 !important; }
+      .receipt {
+        width: ${paperWidth} !important;
+        padding: 1.5mm 1.5mm !important;
+        font-size: 10px !important;
+        line-height: 1.15 !important;
+      }
+      .receipt .header, .receipt .footer { margin: 2px 0 !important; }
+      .receipt .divider, .receipt hr { margin: 3px 0 !important; }
+      .receipt h1, .receipt h2, .receipt h3, .receipt .store-name {
+        font-size: 12px !important;
+        margin-bottom: 1px !important;
+        line-height: 1.15 !important;
+      }
+      .receipt p, .receipt .row, .receipt .meta-row, .receipt .summary-row {
+        margin-top: 1px !important;
+        margin-bottom: 1px !important;
+        line-height: 1.15 !important;
+      }
+      .receipt-logo {
+        max-height: 30px !important;
+        margin-bottom: 2px !important;
+      }
+    ` : ''}
+  </style>`;
+
+  if (fullHtml.includes('</head>')) {
+    fullHtml = fullHtml.replace('</head>', `${thermalStyle}</head>`);
+  } else {
+    fullHtml = `${thermalStyle}${fullHtml}`;
+  }
+
   return sanitizeReceiptHtml(fullHtml);
+}
+
+/**
+ * Fast receipt printing: uses Electron silent thermal print when available,
+ * otherwise falls back to a fast hidden iframe print without artificial delays.
+ */
+export async function printReceiptFast(
+  html: string,
+  options?: { silentPrint?: boolean }
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !html) return false;
+
+  const desktopBridge = (window as any).postdinusDesktop;
+  if (desktopBridge && typeof desktopBridge.silentPrint === 'function') {
+    try {
+      const res = await desktopBridge.silentPrint(html, {
+        silent: options?.silentPrint ?? true,
+      });
+      if (res?.ok) return true;
+    } catch (err) {
+      console.warn('[POSTdinus] Desktop silentPrint failed, falling back to browser print:', err);
+    }
+  }
+
+  return new Promise<boolean>((resolve) => {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = 'none';
+    iframe.style.opacity = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    let finished = false;
+    const cleanup = () => {
+      if (finished) return;
+      finished = true;
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 300);
+      resolve(true);
+    };
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      cleanup();
+      return;
+    }
+
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    const trigger = () => {
+      try {
+        iframe.contentWindow?.focus();
+        if (iframe.contentWindow) {
+          iframe.contentWindow.onafterprint = cleanup;
+        }
+        iframe.contentWindow?.print();
+      } catch (e) {
+        console.error('Print error:', e);
+      } finally {
+        setTimeout(cleanup, 1200);
+      }
+    };
+
+    if (doc.readyState === 'complete') {
+      requestAnimationFrame(() => setTimeout(trigger, 40));
+    } else {
+      iframe.onload = () => requestAnimationFrame(() => setTimeout(trigger, 40));
+      setTimeout(trigger, 350);
+    }
+  });
 }

@@ -7,6 +7,7 @@
   import { api } from '../../api/api';
   import { toast } from '../../stores/toast.svelte';
   import { formatRupiah, formatNumber, formatDateTime } from '../../utils/format';
+  import { cycleTabByArrow } from '../../utils/tabs';
   import Badge from '../../components/ui/Badge.svelte';
   import { ShieldAlert, Clock, Lock } from 'lucide-svelte';
 
@@ -33,6 +34,13 @@
 
   onMount(loadData);
 </script>
+
+<svelte:window
+  onkeydown={(e) =>
+    cycleTabByArrow(e, ['audit', 'shifts'] as const, activeTab, (t) => {
+      activeTab = t;
+    })}
+/>
 
 <div class="space-y-5">
   <div>

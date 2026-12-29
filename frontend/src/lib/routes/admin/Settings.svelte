@@ -24,6 +24,7 @@
     type StoreInfo
   } from '../../utils/receipt';
   import { formatRupiah, formatDateTime } from '../../utils/format';
+  import { cycleTabByArrow } from '../../utils/tabs';
   import {
     decodeQRFromImage,
     generateQRCodeDataUrl,
@@ -300,6 +301,14 @@
   let initialStrukEnabled = $state(true);
   let strukContent = $state('');
   let initialStrukContent = $state('');
+  let strukAutoPrint = $state(false);
+  let initialStrukAutoPrint = $state(false);
+  let strukSilentPrint = $state(true);
+  let initialStrukSilentPrint = $state(true);
+  let strukCompactMode = $state(false);
+  let initialStrukCompactMode = $state(false);
+  let strukPaperWidth = $state<'58mm' | '80mm'>('58mm');
+  let initialStrukPaperWidth = $state<'58mm' | '80mm'>('58mm');
   let isSavingStruk = $state(false);
   let strukErrorMessage = $state<string | null>(null);
   let previewWidth = $state<'58mm' | '80mm'>('58mm');
@@ -307,7 +316,11 @@
 
   const isStrukChanged = $derived(
     strukContent !== initialStrukContent ||
-    isStrukEnabled !== initialStrukEnabled
+    isStrukEnabled !== initialStrukEnabled ||
+    strukAutoPrint !== initialStrukAutoPrint ||
+    strukSilentPrint !== initialStrukSilentPrint ||
+    strukCompactMode !== initialStrukCompactMode ||
+    strukPaperWidth !== initialStrukPaperWidth
   );
 
   // QRIS form state
@@ -409,7 +422,10 @@
   };
 
   const renderedPreviewHtml = $derived(
-    renderReceiptHtml(strukContent, sampleReceiptData, sampleStoreInfo)
+    renderReceiptHtml(strukContent, sampleReceiptData, sampleStoreInfo, {
+      compact_mode: strukCompactMode,
+      paper_width: strukPaperWidth,
+    })
   );
 
   $effect(() => {
@@ -471,6 +487,25 @@
         isStrukEnabled = isEnabled;
         initialStrukEnabled = isEnabled;
 
+        const autoPrintVal = strukRes.auto_print === true || String(strukRes.auto_print).toLowerCase() === 'true';
+        strukAutoPrint = autoPrintVal;
+        initialStrukAutoPrint = autoPrintVal;
+
+        const silentPrintVal = strukRes.silent_print === undefined || strukRes.silent_print === null
+          ? true
+          : strukRes.silent_print === true || String(strukRes.silent_print).toLowerCase() === 'true';
+        strukSilentPrint = silentPrintVal;
+        initialStrukSilentPrint = silentPrintVal;
+
+        const compactVal = strukRes.compact_mode === true || String(strukRes.compact_mode).toLowerCase() === 'true';
+        strukCompactMode = compactVal;
+        initialStrukCompactMode = compactVal;
+
+        const pw: '58mm' | '80mm' = strukRes.paper_width === '80mm' ? '80mm' : '58mm';
+        strukPaperWidth = pw;
+        initialStrukPaperWidth = pw;
+        previewWidth = pw;
+
         const rawContent = strukRes.content ?? strukRes.store_struk ?? strukRes.value ?? '';
         const loaded = rawContent.trim() ? rawContent : RECEIPT_PRESETS[0].template;
         strukContent = loaded;
@@ -478,6 +513,15 @@
       } else {
         isStrukEnabled = true;
         initialStrukEnabled = true;
+        strukAutoPrint = false;
+        initialStrukAutoPrint = false;
+        strukSilentPrint = true;
+        initialStrukSilentPrint = true;
+        strukCompactMode = false;
+        initialStrukCompactMode = false;
+        strukPaperWidth = '58mm';
+        initialStrukPaperWidth = '58mm';
+        previewWidth = '58mm';
         strukContent = RECEIPT_PRESETS[0].template;
         initialStrukContent = RECEIPT_PRESETS[0].template;
       }
@@ -674,13 +718,20 @@
     strukErrorMessage = null;
     isSavingStruk = true;
     try {
-      console.log(isStrukEnabled);
       await api.patch('/api/settings/struk', {
         enabled: isStrukEnabled,
         content: isStrukEnabled === true ? strukContent : "",
+        auto_print: strukAutoPrint,
+        silent_print: strukSilentPrint,
+        compact_mode: strukCompactMode,
+        paper_width: strukPaperWidth,
       });
       initialStrukContent = strukContent;
       initialStrukEnabled = isStrukEnabled;
+      initialStrukAutoPrint = strukAutoPrint;
+      initialStrukSilentPrint = strukSilentPrint;
+      initialStrukCompactMode = strukCompactMode;
+      initialStrukPaperWidth = strukPaperWidth;
       return true;
     } catch (err: any) {
       strukErrorMessage = err.message || 'Gagal menyimpan format struk.';
@@ -941,7 +992,22 @@
         e.preventDefault();
         handleSaveAll();
       }
+      return;
     }
+
+    const tabs: Array<'toko' | 'struk' | 'qris' | 'cashdrawer' | 'network' | 'supervisor'> = [
+      'toko',
+      'struk',
+      'qris',
+      'cashdrawer',
+      'network',
+      'supervisor',
+    ];
+    cycleTabByArrow(e, tabs, activeTab, (next) => {
+      activeTab = next;
+      if (next === 'network') fetchNetworkInfo();
+      if (next === 'supervisor') fetchSupervisorSettings();
+    });
   }}
 />
 
@@ -1267,6 +1333,82 @@
               ></span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Card: Cetak Cepat, Otomatis & Hemat Kertas -->
+      <div
+        inert={!isStrukEnabled ? true : undefined}
+        class="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-surface)] p-5 shadow-2xs space-y-4 transition-all duration-200 {!isStrukEnabled ? 'opacity-40 pointer-events-none select-none' : ''}"
+      >
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Cetak Cepat &amp; Hemat Kertas</h3>
+            <p class="text-xs text-neutral-500 mt-0.5">
+              Percepat proses cetak struk kasir dan minimalkan pemakaian kertas thermal.
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 bg-[var(--bg-subtle)] p-1 rounded-md border border-[var(--border-subtle)] self-start sm:self-center">
+            <span class="text-[11px] font-medium text-neutral-500 px-1.5">Kertas:</span>
+            <button
+              type="button"
+              onclick={() => { strukPaperWidth = '58mm'; previewWidth = '58mm'; }}
+              class="px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer {strukPaperWidth === '58mm' ? 'bg-[var(--brand)] text-white' : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800'}"
+            >
+              58mm
+            </button>
+            <button
+              type="button"
+              onclick={() => { strukPaperWidth = '80mm'; previewWidth = '80mm'; }}
+              class="px-2.5 py-1 rounded text-xs font-semibold transition-colors cursor-pointer {strukPaperWidth === '80mm' ? 'bg-[var(--brand)] text-white' : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800'}"
+            >
+              80mm
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <label class="flex items-start justify-between gap-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-subtle)]/50 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-neutral-900 dark:text-neutral-100">Cetak Otomatis</div>
+              <p class="text-[11px] text-neutral-500 mt-0.5 leading-snug">
+                Langsung cetak setelah bayar tanpa popup preview.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              bind:checked={strukAutoPrint}
+              class="mt-0.5 h-4 w-4 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+            />
+          </label>
+
+          <label class="flex items-start justify-between gap-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-subtle)]/50 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-neutral-900 dark:text-neutral-100">Silent Print (Desktop)</div>
+              <p class="text-[11px] text-neutral-500 mt-0.5 leading-snug">
+                Cetak langsung ke printer default tanpa dialog Windows.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              bind:checked={strukSilentPrint}
+              class="mt-0.5 h-4 w-4 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+            />
+          </label>
+
+          <label class="flex items-start justify-between gap-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-subtle)]/50 cursor-pointer">
+            <div>
+              <div class="text-xs font-semibold text-neutral-900 dark:text-neutral-100">Mode Hemat Kertas</div>
+              <p class="text-[11px] text-neutral-500 mt-0.5 leading-snug">
+                Padatkan spasi, margin nol, dan ukuran teks ringkas.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              bind:checked={strukCompactMode}
+              class="mt-0.5 h-4 w-4 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+            />
+          </label>
         </div>
       </div>
 
