@@ -531,9 +531,10 @@ export function generateItemsHtml(
   }
 
   const compact = Boolean(options?.compact_mode);
-  const itemMargin = compact ? '1px' : '4px';
-  const fontSize = compact ? '10px' : '11px';
-  const lineHeight = compact ? '1.15' : '1.35';
+  const itemMargin = compact ? '3px' : '5px';
+  const nameFontSize = compact ? '10px' : '11px';
+  const metaFontSize = compact ? '9.5px' : '10.5px';
+  const lineHeight = compact ? '1.2' : '1.3';
   const discFontSize = compact ? '9px' : '10px';
 
   return items
@@ -541,13 +542,15 @@ export function generateItemsHtml(
       const subtotal = Math.max(0, Math.round(item.harga_jual * item.jumlah_barang) - (item.diskon_item || 0));
       const safeName = escapeHtml(item.nama_barang);
       const unitLabel = item.satuan && item.satuan !== 'pcs' ? ` ${escapeHtml(item.satuan)}` : '';
-      const discNote = item.diskon_item && item.diskon_item > 0 ? `<div style="font-size: ${discFontSize}; color: #555; padding-left: 4px;">Diskon: -${formatRupiah(item.diskon_item)}</div>` : '';
-      return `<div style="margin-bottom: ${itemMargin};">
-        <div class="item" style="display: flex; justify-content: space-between; align-items: flex-start; font-size: ${fontSize}; line-height: ${lineHeight}; gap: 3px;">
-          <span class="item-name" style="flex: 1; min-width: 0; word-break: break-word; overflow-wrap: anywhere; white-space: normal;">${safeName}</span>
-          <span class="item-qty" style="width: 34px; text-align: center; white-space: nowrap; flex-shrink: 0;">${formatNumber(item.jumlah_barang)}${unitLabel}</span>
-          <span class="item-price" style="width: 60px; text-align: right; white-space: nowrap; flex-shrink: 0;">${formatRupiah(item.harga_jual)}</span>
-          <span class="item-total" style="width: 68px; text-align: right; font-weight: bold; white-space: nowrap; flex-shrink: 0;">${formatRupiah(subtotal)}</span>
+      const discNote =
+        item.diskon_item && item.diskon_item > 0
+          ? `<div style="font-size: ${discFontSize}; color: #444; line-height: 1.2;">Diskon: -${formatRupiah(item.diskon_item)}</div>`
+          : '';
+      return `<div class="item-block" style="margin-bottom: ${itemMargin};">
+        <div class="item-name" style="font-size: ${nameFontSize}; font-weight: 600; line-height: ${lineHeight}; word-break: normal; overflow-wrap: break-word;">${safeName}</div>
+        <div class="item" style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: ${metaFontSize}; line-height: ${lineHeight}; font-variant-numeric: tabular-nums;">
+          <span class="item-qty-price" style="color: #333; white-space: nowrap;">${formatNumber(item.jumlah_barang)}${unitLabel} &times; ${formatRupiah(item.harga_jual)}</span>
+          <span class="item-total" style="font-weight: bold; white-space: nowrap; text-align: right;">${formatRupiah(subtotal)}</span>
         </div>
         ${discNote}
       </div>`;
@@ -670,6 +673,11 @@ export function renderReceiptHtml(
 
   const thermalStyle = `<style>
     @page { margin: 0; size: ${paperWidth} auto; }
+    * { box-sizing: border-box; }
+    .receipt {
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
     @media print {
       html, body { margin: 0 !important; padding: 0 !important; }
     }
@@ -677,9 +685,10 @@ export function renderReceiptHtml(
       body { padding: 0 !important; }
       .receipt {
         width: ${paperWidth} !important;
-        padding: 1.5mm 1.5mm !important;
+        max-width: 100% !important;
+        padding: 1.5mm 2mm !important;
         font-size: 10px !important;
-        line-height: 1.15 !important;
+        line-height: 1.2 !important;
       }
       .receipt .header, .receipt .footer { margin: 2px 0 !important; }
       .receipt .divider, .receipt hr { margin: 3px 0 !important; }
@@ -691,7 +700,7 @@ export function renderReceiptHtml(
       .receipt p, .receipt .row, .receipt .meta-row, .receipt .summary-row {
         margin-top: 1px !important;
         margin-bottom: 1px !important;
-        line-height: 1.15 !important;
+        line-height: 1.2 !important;
       }
       .receipt-logo {
         max-height: 30px !important;

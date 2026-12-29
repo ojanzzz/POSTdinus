@@ -453,6 +453,7 @@
   bind:open
   title="Pembayaran Transaksi Kasir"
   size="lg"
+  enterConfirm={false}
   onclose={handleModalClose}
 >
   <div class="space-y-4">

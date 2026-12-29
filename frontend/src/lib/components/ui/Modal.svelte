@@ -12,6 +12,7 @@
     closeOnEscape?: boolean;
     closeOnBackdrop?: boolean;
     autoFocusFirstInput?: boolean;
+    enterConfirm?: boolean;
     onclose?: () => void;
     onconfirm?: () => void;
     children?: Snippet;
@@ -26,6 +27,7 @@
     closeOnEscape = true,
     closeOnBackdrop = true,
     autoFocusFirstInput = true,
+    enterConfirm = true,
     onclose,
     onconfirm,
     children,
@@ -54,7 +56,15 @@
   });
 
   function handleKeydown(e: KeyboardEvent) {
-    if (!open || dialog.isOpen) return;
+    if (!open || dialog.isOpen || e.defaultPrevented) return;
+
+    if (typeof document !== 'undefined' && modalBoxEl) {
+      const allDialogs = document.querySelectorAll('[role="dialog"]');
+      const myDialog = modalBoxEl.closest('[role="dialog"]');
+      if (allDialogs.length > 1 && myDialog && allDialogs[allDialogs.length - 1] !== myDialog) {
+        return;
+      }
+    }
 
     if (closeOnEscape && e.key === 'Escape') {
       e.preventDefault();
@@ -63,7 +73,7 @@
       return;
     }
 
-    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (enterConfirm && e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const target = e.target as HTMLElement | null;
       if (target) {
         const tag = target.tagName;
@@ -105,7 +115,17 @@
             e.preventDefault();
             e.stopPropagation();
             submitBtn.click();
+            return;
           }
+        }
+
+        const footerPrimaryBtns = modalBoxEl.querySelectorAll<HTMLButtonElement>(
+          '.modal-footer button[data-variant="primary"]:not([disabled]), .modal-footer button[data-variant="success"]:not([disabled]), .modal-footer button[data-variant="danger"]:not([disabled])'
+        );
+        if (footerPrimaryBtns.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          footerPrimaryBtns[footerPrimaryBtns.length - 1].click();
         }
       }
     }
@@ -207,7 +227,7 @@
       </div>
 
       {#if footer}
-        <div class="px-6 py-4 border-t border-[var(--md-sys-color-outline-variant)]/40 bg-[var(--md-sys-color-surface-container)]/60 rounded-b-3xl flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 flex-shrink-0">
+        <div class="modal-footer px-6 py-4 border-t border-[var(--md-sys-color-outline-variant)]/40 bg-[var(--md-sys-color-surface-container)]/60 rounded-b-3xl flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 flex-shrink-0">
           {@render footer()}
         </div>
       {/if}

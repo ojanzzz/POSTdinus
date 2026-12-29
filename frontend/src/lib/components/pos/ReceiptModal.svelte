@@ -150,6 +150,7 @@
   bind:open
   title={data?.isReprint ? 'Cetak Ulang Struk [COPY / CETAK ULANG]' : 'Struk Penjualan'}
   size="md"
+  enterConfirm={false}
 >
   <div class="space-y-4">
     {#if !isReceiptEnabled}

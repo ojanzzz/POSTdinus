@@ -44,6 +44,7 @@
 
 <button
   {type}
+  data-variant={variant}
   disabled={disabled || loading}
   class="{baseStyles} {variantStyles[variant]} {sizeStyles[size]} {className}"
   {onclick}
