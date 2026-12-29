@@ -521,11 +521,19 @@ app.whenReady().then(async () => {
     const html = typeof payload?.html === "string" ? payload.html : "";
     if (!html) return { ok: false, error: "Konten struk kosong." };
     const silent = payload?.options?.silent !== false;
+    const is80mm = payload?.options?.paperWidth === "80mm";
+    const tempFile = path.join(os.tmpdir(), `postdinus-receipt-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
     let printWin = null;
+    const cleanup = () => {
+      if (printWin && !printWin.isDestroyed()) printWin.close();
+      printWin = null;
+      fs.unlink(tempFile, () => {});
+    };
     try {
+      await fs.promises.writeFile(tempFile, html, "utf8");
       printWin = new BrowserWindow({
         show: false,
-        width: 420,
+        width: is80mm ? 340 : 250,
         height: 680,
         webPreferences: {
           contextIsolation: true,
@@ -533,7 +541,8 @@ app.whenReady().then(async () => {
           sandbox: true,
         },
       });
-      await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      await printWin.loadFile(tempFile);
+      await new Promise((r) => setTimeout(r, 80));
       return await new Promise((resolve) => {
         printWin.webContents.print(
           {
@@ -542,14 +551,14 @@ app.whenReady().then(async () => {
             margins: { marginType: "none" },
           },
           (success, failureReason) => {
-            if (printWin && !printWin.isDestroyed()) printWin.close();
+            cleanup();
             if (success) resolve({ ok: true });
             else resolve({ ok: false, error: failureReason || "Gagal mencetak struk." });
           }
         );
       });
     } catch (err) {
-      if (printWin && !printWin.isDestroyed()) printWin.close();
+      cleanup();
       return { ok: false, error: err?.message || String(err) };
     }
   });

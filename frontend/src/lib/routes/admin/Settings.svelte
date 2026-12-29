@@ -18,7 +18,8 @@
   import Modal from '../../components/ui/Modal.svelte';
   import {
     renderReceiptHtml,
-    sanitizeReceiptHtml,
+    printReceiptFast,
+    autoResizeReceiptIframe,
     RECEIPT_PRESETS,
     TEMPLATE_VARIABLES,
     type StoreInfo
@@ -94,6 +95,10 @@
     content?: string | null;
     store_struk?: string | null;
     value?: string | null;
+    auto_print?: boolean | string | null;
+    silent_print?: boolean | string | null;
+    compact_mode?: boolean | string | null;
+    paper_width?: '58mm' | '80mm' | string | null;
   }
 
   export interface NetworkInterfaceInfo {
@@ -424,9 +429,19 @@
   const renderedPreviewHtml = $derived(
     renderReceiptHtml(strukContent, sampleReceiptData, sampleStoreInfo, {
       compact_mode: strukCompactMode,
-      paper_width: strukPaperWidth,
+      paper_width: previewWidth,
     })
   );
+
+  let previewIframeEl: HTMLIFrameElement | null = $state(null);
+
+  $effect(() => {
+    void renderedPreviewHtml;
+    const el = previewIframeEl;
+    if (el) {
+      setTimeout(() => autoResizeReceiptIframe(el, 320, 1400), 60);
+    }
+  });
 
   $effect(() => {
     if (qrisPayload && qrisPayload.trim()) {
@@ -442,8 +457,11 @@
     if (!silent) loading = true;
     try {
       const [storeRes, strukRes, qrisRes, cdRes, netRes] = await Promise.all([
-        api.get<StoreSettings>('/api/settings/toko'),
-        api.get<StrukSettings>('/api/settings/struk'),
+        api.get<StoreSettings>('/api/settings/toko').catch(() => null),
+        api.get<StrukSettings>('/api/settings/struk').catch((err) => {
+          console.error('Failed fetching struk settings:', err);
+          return null;
+        }),
         api.get<any>('/api/settings/qris').catch(() => null),
         api.get<any>('/api/settings/cashdrawer').catch(() => null),
         api.get<any>('/api/settings/network').catch(() => null),
@@ -720,7 +738,7 @@
     try {
       await api.patch('/api/settings/struk', {
         enabled: isStrukEnabled,
-        content: isStrukEnabled === true ? strukContent : "",
+        content: strukContent,
         auto_print: strukAutoPrint,
         silent_print: strukSilentPrint,
         compact_mode: strukCompactMode,
@@ -732,6 +750,7 @@
       initialStrukSilentPrint = strukSilentPrint;
       initialStrukCompactMode = strukCompactMode;
       initialStrukPaperWidth = strukPaperWidth;
+      toast.success('Pengaturan format struk berhasil disimpan!');
       return true;
     } catch (err: any) {
       strukErrorMessage = err.message || 'Gagal menyimpan format struk.';
@@ -892,6 +911,8 @@
       deskripsiToko = initialDeskripsiToko;
       alamatToko = initialAlamatToko;
       teleponToko = initialTeleponToko;
+      logoToko = initialLogoToko;
+      logoPreview = initialLogoToko || null;
       namaTokoError = null;
       teleponTokoError = null;
       storeErrorMessage = null;
@@ -899,6 +920,11 @@
     if (isStrukChanged) {
       strukContent = initialStrukContent;
       isStrukEnabled = initialStrukEnabled;
+      strukAutoPrint = initialStrukAutoPrint;
+      strukSilentPrint = initialStrukSilentPrint;
+      strukCompactMode = initialStrukCompactMode;
+      strukPaperWidth = initialStrukPaperWidth;
+      previewWidth = initialStrukPaperWidth;
       strukErrorMessage = null;
     }
     if (isQrisChanged) {
@@ -935,32 +961,15 @@
     }
   }
 
-  function handleTestPrint() {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
-      doc.open();
-      doc.write(sanitizeReceiptHtml(renderedPreviewHtml));
-      doc.close();
-      iframe.contentWindow?.focus();
-      setTimeout(() => {
-        iframe.contentWindow?.print();
-        setTimeout(() => {
-          if (iframe.parentNode) {
-            iframe.parentNode.removeChild(iframe);
-          }
-        }, 1000);
-      }, 250);
+  async function handleTestPrint() {
+    const ok = await printReceiptFast(renderedPreviewHtml, {
+      silentPrint: strukSilentPrint,
+      paperWidth: previewWidth,
+    });
+    if (ok) {
+      toast.success(`Uji cetak (${previewWidth}) berhasil dikirim ke printer.`);
     } else {
-      window.print();
+      toast.error('Gagal melakukan uji cetak. Pastikan printer terhubung.');
     }
   }
 
@@ -972,7 +981,7 @@
     initDesktopUpdaterInfo();
     sseUnsub = sse.subscribe((event) => {
       if (event?.code === 'UPDATE_TOKO_SETTING' || event?.code === 'UPDATE_STRUK_SETTING') {
-        if (!isSavingStruk) {
+        if (!isSavingStruk && !isSavingStore && !isSavingQris && !isSavingCd && !hasUnsavedChanges) {
           fetchData(true);
         }
       }
@@ -1013,16 +1022,16 @@
 
 <div class="space-y-6 max-w-6xl mx-auto pb-24">
   <!-- Page Header -->
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
-    <div class="flex items-center gap-2.5">
-      <h1 class="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
-        <Settings class="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
-        <span>Pengaturan</span>
+  <div class="flex items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-4">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <h1 class="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100 flex items-center gap-2 truncate">
+        <Settings class="w-5 h-5 shrink-0 text-neutral-600 dark:text-neutral-400" />
+        <span class="truncate">Pengaturan</span>
       </h1>
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
-      <Button variant="secondary" size="sm" onclick={fetchData} loading={loading} title="Segarkan Data">
+      <Button variant="secondary" size="sm" onclick={() => fetchData()} loading={loading} title="Segarkan Data">
         <RefreshCw class="w-3.5 h-3.5" />
         <span class="hidden sm:inline">Refresh</span>
       </Button>
@@ -1030,11 +1039,11 @@
   </div>
 
   <!-- Navigation Tabs -->
-  <div class="flex items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-px">
+  <div class="flex items-center gap-1 sm:gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-px overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     <button
       type="button"
       onclick={() => (activeTab = 'toko')}
-      class="flex items-center gap-2 px-4 py-2 text-xs font-semibold border-b-2 transition-colors {activeTab === 'toko' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
+      class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'toko' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <Store class="w-3.5 h-3.5" />
       <span>Identitas & Profil Toko</span>
@@ -1046,7 +1055,7 @@
     <button
       type="button"
       onclick={() => (activeTab = 'struk')}
-      class="flex items-center gap-2 px-4 py-2 text-xs font-semibold border-b-2 transition-colors {activeTab === 'struk' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
+      class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'struk' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <Receipt class="w-3.5 h-3.5" />
       <span>Format Struk Belanja</span>
@@ -1058,7 +1067,7 @@
     <button
       type="button"
       onclick={() => (activeTab = 'qris')}
-      class="flex items-center gap-2 px-4 py-2 text-xs font-semibold border-b-2 transition-colors {activeTab === 'qris' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
+      class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'qris' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <QrCode class="w-3.5 h-3.5" />
       <span>Pembayaran QRIS Offline</span>
@@ -1070,7 +1079,7 @@
     <button
       type="button"
       onclick={() => (activeTab = 'cashdrawer')}
-      class="flex items-center gap-2 px-4 py-2 text-xs font-semibold border-b-2 transition-colors {activeTab === 'cashdrawer' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
+      class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'cashdrawer' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <Coins class="w-3.5 h-3.5" />
       <span>Perangkat Cash Drawer</span>
@@ -1085,7 +1094,7 @@
         activeTab = 'network';
         fetchNetworkInfo();
       }}
-      class="flex items-center gap-2 px-4 py-2 text-xs font-semibold border-b-2 transition-colors {activeTab === 'network' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
+      class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'network' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <Wifi class="w-3.5 h-3.5" />
       <span>Akses Jaringan (LAN / Wi-Fi)</span>
@@ -1097,7 +1106,7 @@
         activeTab = 'supervisor';
         fetchSupervisorSettings();
       }}
-      class="flex items-center gap-2 px-4 py-2 text-xs font-semibold border-b-2 transition-colors {activeTab === 'supervisor' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
+      class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'supervisor' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <ShieldCheck class="w-3.5 h-3.5" />
       <span>PIN Supervisor</span>
@@ -1367,7 +1376,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
           <label class="flex items-start justify-between gap-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-subtle)]/50 cursor-pointer">
             <div>
               <div class="text-xs font-semibold text-neutral-900 dark:text-neutral-100">Cetak Otomatis</div>
@@ -1378,7 +1387,7 @@
             <input
               type="checkbox"
               bind:checked={strukAutoPrint}
-              class="mt-0.5 h-4 w-4 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+              class="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
             />
           </label>
 
@@ -1392,7 +1401,7 @@
             <input
               type="checkbox"
               bind:checked={strukSilentPrint}
-              class="mt-0.5 h-4 w-4 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+              class="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
             />
           </label>
 
@@ -1406,7 +1415,7 @@
             <input
               type="checkbox"
               bind:checked={strukCompactMode}
-              class="mt-0.5 h-4 w-4 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+              class="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
             />
           </label>
         </div>
@@ -1418,53 +1427,55 @@
         class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start transition-all duration-200 {!isStrukEnabled ? 'opacity-40 pointer-events-none select-none grayscale cursor-not-allowed' : ''}"
       >
         <!-- Left Column: CodeMirror Editor & Helpers (7 cols) -->
-        <div class="lg:col-span-7 space-y-5">
-          <div class="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-surface)] p-5 shadow-2xs space-y-4">
+        <div class="lg:col-span-7 min-w-0 space-y-5">
+          <div class="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-surface)] p-4 sm:p-5 shadow-2xs space-y-4">
             <!-- Editor Title Header with Variable Dialog Button -->
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-3">
-              <div>
+              <div class="min-w-0">
                 <h2 class="text-sm font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
-                  <Code2 class="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
+                  <Code2 class="w-4 h-4 shrink-0 text-neutral-600 dark:text-neutral-400" />
                   <span>Desain Template Struk HTML</span>
                 </h2>
                 <p class="text-xs text-neutral-500 mt-0.5">
-                  Desain Struk dengan menggunakan HTML & CSS.
+                  Desain Struk dengan menggunakan HTML &amp; CSS.
                 </p>
               </div>
 
-              {#if (logoPreview || logoToko) && !strukContent.includes('{{logo}}')}
+              <div class="flex items-center gap-2 flex-wrap shrink-0">
+                {#if (logoPreview || logoToko) && !strukContent.includes('{{logo}}')}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!isStrukEnabled}
+                    onclick={() => {
+                      if (strukContent.includes('{{nama_toko}}')) {
+                        strukContent = strukContent.replace('{{nama_toko}}', '{{logo}}\n        {{nama_toko}}');
+                      } else {
+                        strukContent = '{{logo}}\n' + strukContent;
+                      }
+                      toast.success('Variabel {{logo}} berhasil disisipkan ke template struk!');
+                    }}
+                    title="Sisipkan {{logo}} tepat di atas nama toko"
+                    class="text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800"
+                  >
+                    <ImageIcon class="w-3.5 h-3.5" />
+                    <span>Sisipkan Logo</span>
+                  </Button>
+                {/if}
+
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={!isStrukEnabled}
-                  onclick={() => {
-                    if (strukContent.includes('{{nama_toko}}')) {
-                      strukContent = strukContent.replace('{{nama_toko}}', '{{logo}}\n        {{nama_toko}}');
-                    } else {
-                      strukContent = '{{logo}}\n' + strukContent;
-                    }
-                    toast.success('Variabel {{logo}} berhasil disisipkan ke template struk!');
-                  }}
-                  title="Sisipkan {{logo}} tepat di atas nama toko"
-                  class="text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800"
+                  onclick={() => (showVariableModal = true)}
+                  title="Lihat dan salin variabel template struk"
                 >
-                  <ImageIcon class="w-3.5 h-3.5" />
-                  <span>Sisipkan Logo</span>
+                  <FileCode class="w-3.5 h-3.5 text-neutral-500" />
+                  <span>Variabel Template</span>
                 </Button>
-              {/if}
-
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={!isStrukEnabled}
-                onclick={() => (showVariableModal = true)}
-                title="Lihat dan salin variabel template struk"
-              >
-                <FileCode class="w-3.5 h-3.5 text-neutral-500" />
-                <span>Variabel Template</span>
-              </Button>
+              </div>
             </div>
 
             {#if strukErrorMessage}
@@ -1482,7 +1493,7 @@
               
               <CodeEditor
                 bind:value={strukContent}
-                minHeight="360px"
+                minHeight="320px"
                 maxHeight="520px"
                 readonly={!isStrukEnabled}
                 placeholder="<!-- Masukkan kode HTML template struk di sini -->"
@@ -1490,24 +1501,32 @@
             </div>
 
             <!-- Preset Templates (Dibawah Editor) -->
-            <div class="space-y-2 pt-3 border-t border-neutral-200 dark:border-neutral-800">
-              <div class="flex items-center justify-between">
+            <div class="space-y-2.5 pt-3 border-t border-neutral-200 dark:border-neutral-800">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
                   <span>Struk HTML Template</span>
                 </span>
                 <span class="text-[11px] text-neutral-400">Klik untuk menggunakan template</span>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {#each RECEIPT_PRESETS as preset}
+                  {@const isActivePreset = strukContent.trim() === preset.template.trim()}
                   <button
                     type="button"
                     disabled={!isStrukEnabled}
-                    onclick={() => applyPreset(preset.template)}
-                    class="p-2.5 text-left rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 hover:border-neutral-400 dark:hover:border-neutral-600 transition-all cursor-pointer group space-y-1 disabled:cursor-not-allowed"
+                    onclick={() => {
+                      applyPreset(preset.template);
+                    }}
+                    class="p-3 text-left rounded-md border transition-all cursor-pointer group space-y-1 disabled:cursor-not-allowed {isActivePreset ? 'border-[var(--brand)] bg-[var(--brand)]/5 ring-1 ring-[var(--brand)]/30' : 'border-neutral-200 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 hover:border-neutral-400 dark:hover:border-neutral-600'}"
                   >
-                    <div class="text-xs font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-neutral-700 dark:group-hover:text-neutral-200 transition-colors">
-                      {preset.name}
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="text-xs font-semibold text-neutral-900 dark:text-neutral-100 group-hover:text-neutral-700 dark:group-hover:text-neutral-200 transition-colors">
+                        {preset.name}
+                      </div>
+                      {#if isActivePreset}
+                        <CheckCircle2 class="w-3.5 h-3.5 shrink-0 text-[var(--brand)]" />
+                      {/if}
                     </div>
                     <p class="text-[11px] text-neutral-500 line-clamp-2 leading-relaxed">
                       {preset.description}
@@ -1520,22 +1539,27 @@
         </div>
 
         <!-- Right Column: Real-time Live Preview (5 cols) -->
-        <div class="lg:col-span-5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 p-5 space-y-4">
-          <div class="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3">
-            <div class="flex items-center gap-1.5">
-              <Printer class="w-4 h-4 text-neutral-500" />
-              <span class="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+        <div class="lg:col-span-5 min-w-0 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <Printer class="w-4 h-4 shrink-0 text-neutral-500" />
+              <span class="text-xs font-semibold text-neutral-800 dark:text-neutral-200 truncate">
                 Live Preview Struk
               </span>
+              {#if previewWidth !== strukPaperWidth}
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium whitespace-nowrap">
+                  Preview saja
+                </span>
+              {/if}
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 shrink-0">
               <!-- Format selector -->
               <div class="inline-flex rounded-md border border-neutral-200 dark:border-neutral-800 p-0.5 bg-white dark:bg-neutral-900 shadow-2xs">
                 <button
                   type="button"
                   disabled={!isStrukEnabled}
-                  class="px-2 py-0.5 text-[11px] rounded transition-colors disabled:cursor-not-allowed {previewWidth === '58mm' ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 font-semibold' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200'}"
+                  class="px-2 py-0.5 text-[11px] rounded transition-colors cursor-pointer disabled:cursor-not-allowed {previewWidth === '58mm' ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 font-semibold' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200'}"
                   onclick={() => (previewWidth = '58mm')}
                 >
                   58mm
@@ -1543,7 +1567,7 @@
                 <button
                   type="button"
                   disabled={!isStrukEnabled}
-                  class="px-2 py-0.5 text-[11px] rounded transition-colors disabled:cursor-not-allowed {previewWidth === '80mm' ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 font-semibold' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200'}"
+                  class="px-2 py-0.5 text-[11px] rounded transition-colors cursor-pointer disabled:cursor-not-allowed {previewWidth === '80mm' ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 font-semibold' : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200'}"
                   onclick={() => (previewWidth = '80mm')}
                 >
                   80mm
@@ -1556,6 +1580,7 @@
                 disabled={!isStrukEnabled}
                 onclick={handleTestPrint}
                 title="Uji Cetak ke Printer"
+                class="whitespace-nowrap"
               >
                 <Printer class="w-3.5 h-3.5" />
                 <span class="hidden sm:inline">Uji Print</span>
@@ -1564,16 +1589,18 @@
           </div>
 
           <!-- Simulated Paper Receipt Container via Isolated Iframe -->
-          <div class="p-2 sm:p-4 rounded border border-neutral-300 dark:border-neutral-800 bg-neutral-200 dark:bg-neutral-900/60 flex justify-center overflow-x-auto min-h-[460px]">
+          <div class="p-2 sm:p-4 rounded border border-neutral-300 dark:border-neutral-800 bg-neutral-200 dark:bg-neutral-900/60 flex justify-center overflow-x-auto min-h-[340px]">
             <div
-              class="bg-white rounded-md shadow-md border border-neutral-300 dark:border-neutral-700 overflow-hidden transition-all duration-150 {previewWidth === '58mm' ? 'w-[310px]' : 'w-[400px]'}"
+              class="bg-white rounded-md shadow-md border border-neutral-300 dark:border-neutral-700 overflow-hidden transition-all duration-150 w-full {previewWidth === '58mm' ? 'max-w-[260px]' : 'max-w-[340px]'}"
             >
               <!-- Render Dynamic HTML Preview inside Isolated Sandbox Iframe -->
               <iframe
+                bind:this={previewIframeEl}
                 title="Live Receipt Preview"
                 srcdoc={renderedPreviewHtml}
-                class="w-full h-[540px] border-0 bg-white block"
+                class="w-full min-h-[320px] h-[540px] border-0 bg-white block"
                 sandbox="allow-same-origin"
+                onload={(e) => autoResizeReceiptIframe(e.currentTarget as HTMLIFrameElement, 320, 1400)}
               ></iframe>
             </div>
           </div>
@@ -2695,7 +2722,7 @@
 
     <!-- Variables Table -->
     <div class="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
-      <div class="max-h-[380px] overflow-y-auto">
+      <div class="max-h-[380px] overflow-auto">
         <table class="w-full text-left text-xs border-collapse">
           <thead class="sticky top-0 z-20 bg-[var(--bg-subtle)]">
             <tr class="text-[var(--text-muted)] font-medium text-[11px]">
@@ -2765,13 +2792,13 @@
 {#if hasUnsavedChanges}
   <div
     transition:fly={{ y: 50, duration: 250 }}
-    class="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-2xl z-50 rounded-xl bg-neutral-900/95 dark:bg-neutral-950/95 text-white border border-neutral-700/70 dark:border-neutral-800 shadow-2xl p-2.5 sm:p-3.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 backdrop-blur-md ring-1 ring-white/10"
+    class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-2xl z-50 rounded-xl bg-neutral-900/95 dark:bg-neutral-950/95 text-white border border-neutral-700/70 dark:border-neutral-800 shadow-2xl p-2.5 sm:p-3.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 backdrop-blur-md ring-1 ring-white/10"
   >
     <div class="flex items-center gap-2 min-w-0">
       <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 animate-pulse"></span>
       <span class="text-xs sm:text-sm font-medium text-neutral-100 truncate">
         <span class="hidden sm:inline">Klik 'Simpan Perubahan' untuk menerapkan</span>
-        <span class="sm:hidden">Klik 'Simpan Perubahan' untuk menerapkan</span>
+        <span class="sm:hidden">Belum disimpan</span>
       </span>
     </div>
 

@@ -57,11 +57,21 @@ export async function request<T = any>(
 
   if (!res.ok) {
     let errorText = await res.text();
+    let parsedMessage = '';
     try {
       const json = JSON.parse(errorText);
-      throw new ApiError(res.status, json.message || errorText, json);
-    } catch {
-      throw new ApiError(res.status, errorText || `Permintaan gagal dengan status ${res.status}`);
+      if (json?.message) {
+        parsedMessage = String(json.message);
+      }
+      throw new ApiError(res.status, parsedMessage || errorText, json);
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      const trimmed = errorText.trim();
+      const isHtml = trimmed.startsWith('<') || /<html|<body|<!doctype/i.test(trimmed);
+      const safeMessage = isHtml
+        ? `Permintaan gagal dengan status ${res.status}.`
+        : (trimmed || `Permintaan gagal dengan status ${res.status}`);
+      throw new ApiError(res.status, safeMessage);
     }
   }
 

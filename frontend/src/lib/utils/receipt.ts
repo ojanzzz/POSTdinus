@@ -50,7 +50,7 @@ export const RECEIPT_PRESETS = [
   {
     id: 'common_struk',
     name: 'Struk Rinci & Lengkap',
-    description: 'Format struk ritel lengkap dengan pembagian baris, tabel item dinamis, dan header rapi.',
+    description: 'Format struk ritel lengkap dengan pembagian baris, daftar item rapi, dan header jelas.',
     template: `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -68,85 +68,73 @@ export const RECEIPT_PRESETS = [
             background: #ffffff;
             color: #000000;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            display: flex;
-            justify-content: center;
             padding: 8px;
         }
 
         .receipt {
-            background: white;
-            color: black;
+            background: #ffffff;
+            color: #000000;
             width: 100%;
-            max-width: 330px;
-            font-size: 12px;
-            line-height: 1.4;
-            word-break: break-word;
-            overflow-wrap: anywhere;
-        }
-
-        @media print {
-            @page {
-                margin: 0;
-                size: auto;
-            }
-            body {
-                padding: 0;
-                background: white;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-            .receipt {
-                width: 100% !important;
-                max-width: 100% !important;
-                padding: 0;
-                margin: 0;
-            }
+            max-width: 100%;
+            margin: 0 auto;
+            font-size: 11px;
+            line-height: 1.35;
+            overflow-wrap: break-word;
+            word-break: normal;
         }
 
         .store-name {
             text-align: center;
-            font-size: 16px;
+            font-size: 14px;
             font-weight: bold;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.4px;
             margin-bottom: 2px;
             text-transform: uppercase;
         }
         .store-tagline {
             text-align: center;
             font-size: 10px;
-            margin-bottom: 4px;
+            margin-bottom: 2px;
             color: #333;
         }
         .store-info {
             text-align: center;
-            font-size: 10px;
+            font-size: 9.5px;
             line-height: 1.3;
+            color: #222;
             margin-bottom: 4px;
         }
 
         .divider {
             border: none;
-            border-top: 1px dashed black;
-            margin: 6px 0;
+            border-top: 1px dashed #000;
+            margin: 5px 0;
         }
         .divider-dot {
             border: none;
-            border-top: 1px dotted black;
-            margin: 6px 0;
+            border-top: 1px dotted #000;
+            margin: 5px 0;
         }
 
         .row {
             display: flex;
             justify-content: space-between;
-            font-size: 11px;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 2px 8px;
+            font-size: 10.5px;
             margin: 2px 0;
+            font-variant-numeric: tabular-nums;
         }
         .label {
+            color: #222;
             white-space: nowrap;
         }
         .value {
             text-align: right;
             font-weight: 500;
+            margin-left: auto;
+            overflow-wrap: break-word;
         }
 
         .item-list {
@@ -156,93 +144,39 @@ export const RECEIPT_PRESETS = [
         .item-header {
             display: flex;
             justify-content: space-between;
-            font-size: 11px;
+            font-size: 10px;
             font-weight: bold;
-            border-bottom: 1px solid black;
+            border-bottom: 1px solid #000;
             padding-bottom: 2px;
             margin-bottom: 4px;
-            gap: 4px;
-        }
-        .item-header .item-name {
-            flex: 1;
-            min-width: 0;
-        }
-        .item-header .item-qty {
-            width: 24px;
-            text-align: center;
-            flex-shrink: 0;
-        }
-        .item-header .item-price {
-            width: 66px;
-            text-align: right;
-            flex-shrink: 0;
-        }
-        .item-header .item-total {
-            width: 72px;
-            text-align: right;
-            flex-shrink: 0;
-        }
-        .item {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            font-size: 11px;
-            line-height: 1.35;
-            margin-bottom: 4px;
-            gap: 4px;
-        }
-        .item-name {
-            flex: 1;
-            min-width: 0;
-            word-break: break-word;
-            overflow-wrap: anywhere;
-            white-space: normal;
-        }
-        .item-qty {
-            width: 24px;
-            text-align: center;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-        .item-price {
-            width: 66px;
-            text-align: right;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-        .item-total {
-            width: 72px;
-            text-align: right;
-            font-weight: bold;
-            white-space: nowrap;
-            flex-shrink: 0;
+            gap: 6px;
         }
 
         .summary, .payment {
-            font-size: 11px;
+            font-size: 10.5px;
         }
         .total-row {
             font-weight: bold;
-            font-size: 13px;
-            border-top: 1.5px solid black;
+            font-size: 12.5px;
+            border-top: 1.5px solid #000;
             padding-top: 4px;
             margin-top: 4px;
         }
         .change {
             font-weight: bold;
-            font-size: 12px;
+            font-size: 11px;
         }
 
         .footer {
             text-align: center;
-            font-size: 10px;
-            line-height: 1.4;
+            font-size: 9.5px;
+            line-height: 1.35;
             margin-top: 8px;
         }
         .thank-you {
             font-weight: bold;
-            font-size: 11px;
-            margin-bottom: 3px;
+            font-size: 10.5px;
+            margin-bottom: 2px;
         }
     </style>
 </head>
@@ -271,10 +205,8 @@ export const RECEIPT_PRESETS = [
         <!-- DAFTAR ITEM -->
         <div class="item-list">
             <div class="item-header">
-                <span class="item-name">Nama Barang</span>
-                <span class="item-qty">Qty</span>
-                <span class="item-price">Harga</span>
-                <span class="item-total">Total</span>
+                <span>Barang / Qty &times; Harga</span>
+                <span>Subtotal</span>
             </div>
             {{daftar_barang}}
         </div>
@@ -291,7 +223,7 @@ export const RECEIPT_PRESETS = [
 
         <!-- PEMBAYARAN -->
         <div class="payment">
-            <div class="row"><span class="label">Tunai</span><span class="value">{{tunai}}</span></div>
+            <div class="row"><span class="label">{{payment_method}}</span><span class="value">{{tunai}}</span></div>
             <div class="row change"><span class="label">Kembali</span><span class="value">{{kembalian}}</span></div>
         </div>
 
@@ -314,37 +246,37 @@ export const RECEIPT_PRESETS = [
   {
     id: 'modern',
     name: 'Modern & Bersih 80mm',
-    description: 'Format lebar 80mm yang rapi dengan typography jelas dan tabel tegas.',
+    description: 'Format modern yang rapi di ukuran 58mm maupun 80mm dengan tipografi tegas.',
     template: `<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Struk 80mm</title>
+    <title>Struk Modern</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body {
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         background: #fff;
         color: #111;
-        display: flex;
-        justify-content: center;
-        padding: 12px;
+        padding: 10px;
       }
       .receipt {
         width: 100%;
-        max-width: 380px;
-        font-size: 12px;
-        line-height: 1.5;
-        word-break: break-word;
-        overflow-wrap: anywhere;
+        max-width: 100%;
+        margin: 0 auto;
+        font-size: 11px;
+        line-height: 1.4;
+        overflow-wrap: break-word;
+        word-break: normal;
       }
-      .header { text-align: center; padding-bottom: 10px; border-bottom: 2px solid #222; }
-      .header h2 { font-size: 18px; font-weight: 800; text-transform: uppercase; }
-      .meta { display: flex; justify-content: space-between; font-size: 11px; margin: 8px 0; color: #333; }
-      .items-table { width: 100%; margin: 8px 0; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; padding: 6px 0; }
-      .totals { font-size: 12px; line-height: 1.6; }
-      .totals .grand-total { font-size: 15px; font-weight: 800; border-top: 2px solid #222; padding-top: 4px; margin-top: 4px; }
-      .footer { text-align: center; margin-top: 12px; padding-top: 8px; border-top: 1px dashed #ccc; font-size: 10px; color: #555; }
+      .header { text-align: center; padding-bottom: 8px; border-bottom: 2px solid #222; }
+      .header h2 { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; }
+      .meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; font-size: 10px; margin: 7px 0; color: #333; font-variant-numeric: tabular-nums; }
+      .items-table { width: 100%; margin: 6px 0; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; padding: 6px 0; }
+      .totals { font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+      .row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+      .totals .grand-total { font-size: 13px; font-weight: 800; border-top: 2px solid #222; padding-top: 4px; margin-top: 4px; }
+      .footer { text-align: center; margin-top: 10px; padding-top: 7px; border-top: 1px dashed #ccc; font-size: 9.5px; color: #444; }
     </style>
 </head>
 <body>
@@ -352,8 +284,8 @@ export const RECEIPT_PRESETS = [
     <div class="header">
       {{logo}}
       <h2>{{nama_toko}}</h2>
-      <p style="font-size: 11px; color: #555;">{{deskripsi_toko}}</p>
-      <p style="font-size: 10px; color: #777;">{{alamat_toko}} • {{telepon_toko}}</p>
+      <p style="font-size: 10px; color: #555;">{{deskripsi_toko}}</p>
+      <p style="font-size: 9.5px; color: #666;">{{alamat_toko}} • {{telepon_toko}}</p>
     </div>
 
     <div class="meta">
@@ -361,7 +293,7 @@ export const RECEIPT_PRESETS = [
         <div>Nota: <b>{{no_struk}}</b></div>
         <div>Kasir: {{kasir}}</div>
       </div>
-      <div style="text-align: right;">
+      <div style="text-align: right; margin-left: auto;">
         <div>{{tanggal}}</div>
       </div>
     </div>
@@ -371,21 +303,21 @@ export const RECEIPT_PRESETS = [
     </div>
 
     <div class="totals">
-      <div style="display: flex; justify-content: space-between; color: #555;">
+      <div class="row" style="color: #555;">
         <span>Jumlah Item</span>
-        <span>{{total_barang}}</span>
+        <span style="margin-left: auto;">{{total_barang}}</span>
       </div>
-      <div class="grand-total" style="display: flex; justify-content: space-between;">
+      <div class="row grand-total">
         <span>TOTAL</span>
-        <span>{{total_belanja}}</span>
+        <span style="margin-left: auto;">{{total_belanja}}</span>
       </div>
-      <div style="display: flex; justify-content: space-between; color: #333;">
-        <span>Tunai</span>
-        <span>{{tunai}}</span>
+      <div class="row" style="color: #333;">
+        <span>{{payment_method}}</span>
+        <span style="margin-left: auto;">{{tunai}}</span>
       </div>
-      <div style="display: flex; justify-content: space-between; color: #333;">
+      <div class="row" style="color: #333; font-weight: 600;">
         <span>Kembalian</span>
-        <span>{{kembalian}}</span>
+        <span style="margin-left: auto;">{{kembalian}}</span>
       </div>
     </div>
 
@@ -400,41 +332,47 @@ export const RECEIPT_PRESETS = [
   {
     id: 'minimal',
     name: 'Minimalis Ringkas',
-    description: 'Format hemat kertas thermal untuk operasional kasir cepat.',
+    description: 'Format simpel & rapi untuk operasional kasir cepat di segala ukuran kertas.',
     template: `<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
-      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #fff; color: #000; font-size: 11px; line-height: 1.3; display: flex; justify-content: center; padding: 4px; }
-      .receipt { width: 100%; max-width: 280px; word-break: break-word; overflow-wrap: anywhere; }
+      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #fff; color: #000; font-size: 10.5px; line-height: 1.3; padding: 6px; }
+      .receipt { width: 100%; max-width: 100%; margin: 0 auto; overflow-wrap: break-word; word-break: normal; }
+      .row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-variant-numeric: tabular-nums; }
+      .line { border-bottom: 1px dashed #000; margin: 4px 0; }
     </style>
 </head>
 <body>
   <div class="receipt">
     <div style="text-align: center; margin-bottom: 4px;">
       {{logo}}
-      <b style="font-size: 13px;">{{nama_toko}}</b>
-      <div style="font-size: 10px;">{{telepon_toko}}</div>
+      <div style="font-weight: bold; font-size: 12.5px;">{{nama_toko}}</div>
+      <div style="font-size: 9.5px;">{{telepon_toko}}</div>
     </div>
-    <div style="border-bottom: 1px dashed #000; margin-bottom: 4px;"></div>
-    <div style="display: flex; justify-content: space-between; font-size: 10px;">
+    <div class="line"></div>
+    <div class="row" style="font-size: 9.5px;">
       <span>{{no_struk}}</span>
-      <span>{{tanggal}}</span>
+      <span style="margin-left: auto;">{{tanggal}}</span>
     </div>
-    <div style="border-bottom: 1px dashed #000; margin: 4px 0;"></div>
+    <div class="row" style="font-size: 9.5px;">
+      <span>Kasir: {{kasir}}</span>
+      <span style="margin-left: auto;">{{payment_method}}</span>
+    </div>
+    <div class="line"></div>
     {{daftar_barang}}
-    <div style="border-bottom: 1px dashed #000; margin: 4px 0;"></div>
-    <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 12px;">
-      <span>TOTAL:</span>
-      <span>{{total_belanja}}</span>
+    <div class="line"></div>
+    <div class="row" style="font-weight: bold; font-size: 11.5px;">
+      <span>TOTAL ({{total_barang}})</span>
+      <span style="margin-left: auto;">{{total_belanja}}</span>
     </div>
-    <div style="display: flex; justify-content: space-between; font-size: 10px; margin-top: 2px;">
-      <span>TUNAI / KEMBALI:</span>
-      <span>{{tunai}} / {{kembalian}}</span>
+    <div class="row" style="font-size: 9.5px; margin-top: 2px;">
+      <span>Bayar / Kembali</span>
+      <span style="margin-left: auto;">{{tunai}} / {{kembalian}}</span>
     </div>
-    <div style="text-align: center; margin-top: 6px; font-size: 10px;">
+    <div style="text-align: center; margin-top: 6px; font-size: 9.5px;">
       -- TERIMA KASIH --
     </div>
   </div>
@@ -443,35 +381,36 @@ export const RECEIPT_PRESETS = [
   },
   {
     id: 'compact_thermal',
-    name: 'Hemat Kertas (58mm Compact)',
-    description: 'Sangat ringkas untuk hemat kertas thermal tanpa spasi berlebih',
+    name: 'Hemat Kertas (Compact)',
+    description: 'Sangat ringkas untuk hemat kertas thermal tanpa spasi berlebih, rapi di 58mm & 80mm.',
     template: `<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <style>
-    @page { margin: 0; size: 58mm auto; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Courier New', monospace; background: #fff; color: #000; display: flex; justify-content: center; }
-    .receipt { width: 58mm; max-width: 100%; padding: 2mm 1.5mm; font-size: 10px; line-height: 1.15; }
+    body { font-family: 'Courier New', ui-monospace, monospace; background: #fff; color: #000; padding: 4px; }
+    .receipt { width: 100%; max-width: 100%; margin: 0 auto; font-size: 10px; line-height: 1.2; overflow-wrap: break-word; word-break: normal; font-variant-numeric: tabular-nums; }
     .c { text-align: center; }
     .b { font-weight: bold; }
     .line { border-top: 1px dashed #000; margin: 3px 0; }
-    .row { display: flex; justify-content: space-between; font-size: 10px; line-height: 1.2; }
-    .receipt-logo { max-height: 32px !important; margin-bottom: 2px !important; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 1px 6px; font-size: 9.5px; line-height: 1.25; }
+    .row > span:last-child { margin-left: auto; text-align: right; }
+    .receipt-logo { max-height: 28px !important; margin-bottom: 2px !important; }
   </style>
 </head>
 <body>
   <div class="receipt">
+    {{logo}}
     <div class="c b" style="font-size: 12px;">{{nama_toko}}</div>
-    <div class="c" style="font-size: 9px;">{{alamat_toko}} {{telepon_toko}}</div>
+    <div class="c" style="font-size: 9px;">{{alamat_toko}} • {{telepon_toko}}</div>
     <div class="line"></div>
     <div class="row"><span>{{no_struk}}</span><span>{{tanggal}}</span></div>
     <div class="row"><span>Kasir: {{kasir}}</span><span>{{payment_method}}</span></div>
     <div class="line"></div>
     <div>{{daftar_barang}}</div>
     <div class="line"></div>
-    <div class="row b" style="font-size: 11px;"><span>TOTAL ({{total_barang}})</span><span>{{total_belanja}}</span></div>
+    <div class="row b" style="font-size: 10.5px;"><span>TOTAL ({{total_barang}})</span><span>{{total_belanja}}</span></div>
     <div class="row"><span>Bayar / Kembali</span><span>{{tunai}} / {{kembalian}}</span></div>
     <div class="c" style="margin-top: 4px; font-size: 9px;">Terima Kasih</div>
   </div>
@@ -548,9 +487,9 @@ export function generateItemsHtml(
           : '';
       return `<div class="item-block" style="margin-bottom: ${itemMargin};">
         <div class="item-name" style="font-size: ${nameFontSize}; font-weight: 600; line-height: ${lineHeight}; word-break: normal; overflow-wrap: break-word;">${safeName}</div>
-        <div class="item" style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: ${metaFontSize}; line-height: ${lineHeight}; font-variant-numeric: tabular-nums;">
+        <div class="item" style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 1px 8px; font-size: ${metaFontSize}; line-height: ${lineHeight}; font-variant-numeric: tabular-nums;">
           <span class="item-qty-price" style="color: #333; white-space: nowrap;">${formatNumber(item.jumlah_barang)}${unitLabel} &times; ${formatRupiah(item.harga_jual)}</span>
-          <span class="item-total" style="font-weight: bold; white-space: nowrap; text-align: right;">${formatRupiah(subtotal)}</span>
+          <span class="item-total" style="font-weight: bold; white-space: nowrap; text-align: right; margin-left: auto;">${formatRupiah(subtotal)}</span>
         </div>
         ${discNote}
       </div>`;
@@ -602,26 +541,43 @@ export function renderReceiptHtml(
   const kembalian = escapeHtml(data?.changeAmount !== undefined ? formatRupiah(data.changeAmount) : 'Rp 28.000');
 
   const dummyItems = [
-    { nama_barang: 'Indomie Goreng Rasa Ayam Geprek Sambal Korek Pedas Nampol Limited Edition', harga_jual: 3500, jumlah_barang: 2 },
-    { nama_barang: 'Telur Ayam 1kg', harga_jual: 28000, jumlah_barang: 1 },
-    { nama_barang: 'Beras Ramos 5kg', harga_jual: 67500, jumlah_barang: 1 },
-    { nama_barang: 'Minyak Goreng Bimoli 2L', harga_jual: 36000, jumlah_barang: 1 },
-    { nama_barang: 'Kopi Kapal Api Special', harga_jual: 16500, jumlah_barang: 1 },
-    { nama_barang: 'Roti Tawar Sari', harga_jual: 14000, jumlah_barang: 1 },
-    { nama_barang: 'Sabun Lifebuoy Merah', harga_jual: 4200, jumlah_barang: 2 },
+    { nama_barang: 'Indomie Goreng Rasa Ayam Geprek Sambal Korek Pedas Nampol Limited Edition', harga_jual: 350000, jumlah_barang: 2 },
+    { nama_barang: 'Telur Ayam 1kg', harga_jual: 2800000, jumlah_barang: 1 },
+    { nama_barang: 'Beras Ramos 5kg', harga_jual: 6750000, jumlah_barang: 1 },
+    { nama_barang: 'Minyak Goreng Bimoli 2L', harga_jual: 3600000, jumlah_barang: 1 },
+    { nama_barang: 'Kopi Kapal Api Special', harga_jual: 1650000, jumlah_barang: 1 },
+    { nama_barang: 'Roti Tawar Sari', harga_jual: 1400000, jumlah_barang: 1 },
+    { nama_barang: 'Sabun Lifebuoy Merah', harga_jual: 420000, jumlah_barang: 2 },
   ];
 
   const itemsList = data?.items && data.items.length > 0 ? data.items : dummyItems;
   const daftarBarangHtml = generateItemsHtml(itemsList, options);
 
-  const rawLogo = storeInfo?.logo?.trim() || '';
+  let rawLogo = storeInfo?.logo?.trim() || '';
+  if (rawLogo && rawLogo.startsWith('/') && typeof window !== 'undefined' && window.location?.origin) {
+    rawLogo = `${window.location.origin}${rawLogo}`;
+  }
   const logoHtml = rawLogo
-    ? `<div class="receipt-logo-container" style="text-align: center; margin: 0 auto 6px auto;"><img src="${escapeHtml(rawLogo)}" alt="Logo Toko" class="receipt-logo" style="max-height: 55px; max-width: 140px; display: inline-block; object-fit: contain; filter: grayscale(100%) contrast(120%);" /></div>`
+    ? `<div class="receipt-logo-container" style="text-align: center; margin: 0 auto 6px auto;"><img src="${escapeHtml(rawLogo)}" alt="Logo Toko" class="receipt-logo" style="max-height: ${compactMode ? '30px' : '48px'}; max-width: ${paperWidth === '80mm' ? '160px' : '110px'}; display: inline-block; object-fit: contain; filter: grayscale(100%) contrast(120%);" /></div>`
     : '';
 
   // If user's template doesn't have {{logo}} yet, auto-place it right before {{nama_toko}}
   if (rawLogo && !content.includes('{{logo}}') && content.includes('{{nama_toko}}')) {
     content = content.replace('{{nama_toko}}', `{{logo}}{{nama_toko}}`);
+  }
+
+  // Avoid dangling separators when optional store metadata is empty
+  if (!telpToko) {
+    content = content
+      .replaceAll('Telp: {{telepon_toko}}', '')
+      .replaceAll(' • {{telepon_toko}}', '')
+      .replaceAll('{{telepon_toko}} • ', '');
+  }
+  if (!alamatToko) {
+    content = content
+      .replaceAll('{{alamat_toko}}<br>', '')
+      .replaceAll('{{alamat_toko}} • ', '')
+      .replaceAll(' • {{alamat_toko}}', '');
   }
 
   // Inject [COPY / CETAK ULANG] watermark banner for reprints
@@ -671,39 +627,69 @@ export function renderReceiptHtml(
 </html>`;
   }
 
+  const is80mm = paperWidth === '80mm';
   const thermalStyle = `<style>
     @page { margin: 0; size: ${paperWidth} auto; }
     * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      margin: 0;
+      padding: ${compactMode ? '4px' : '8px'};
+      background: #ffffff;
+      color: #000000;
+      overflow-x: hidden;
+      display: block !important;
+    }
+    img { max-width: 100%; height: auto; }
+    table { width: 100%; border-collapse: collapse; }
     .receipt {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 auto !important;
       word-break: normal;
       overflow-wrap: break-word;
+      font-variant-numeric: tabular-nums;
+    }
+    .receipt .row {
+      flex-wrap: wrap;
+      gap: 1px 6px;
     }
     @media print {
-      html, body { margin: 0 !important; padding: 0 !important; }
+      html, body {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .receipt {
+        width: 100% !important;
+        max-width: ${paperWidth} !important;
+        margin: 0 auto !important;
+        padding: ${compactMode ? '1.5mm 2mm' : '2.5mm 3mm'} !important;
+      }
     }
     ${compactMode ? `
-      body { padding: 0 !important; }
       .receipt {
-        width: ${paperWidth} !important;
-        max-width: 100% !important;
         padding: 1.5mm 2mm !important;
-        font-size: 10px !important;
-        line-height: 1.2 !important;
+        font-size: ${is80mm ? '10.5px' : '9.5px'} !important;
+        line-height: 1.18 !important;
       }
-      .receipt .header, .receipt .footer { margin: 2px 0 !important; }
-      .receipt .divider, .receipt hr { margin: 3px 0 !important; }
+      .receipt .header, .receipt .footer { margin: 2px 0 !important; padding-top: 3px !important; padding-bottom: 3px !important; }
+      .receipt .divider, .receipt .divider-dot, .receipt .line, .receipt hr { margin: 3px 0 !important; }
       .receipt h1, .receipt h2, .receipt h3, .receipt .store-name {
-        font-size: 12px !important;
+        font-size: ${is80mm ? '13px' : '11.5px'} !important;
         margin-bottom: 1px !important;
         line-height: 1.15 !important;
       }
       .receipt p, .receipt .row, .receipt .meta-row, .receipt .summary-row {
         margin-top: 1px !important;
         margin-bottom: 1px !important;
-        line-height: 1.2 !important;
+        line-height: 1.18 !important;
       }
       .receipt-logo {
-        max-height: 30px !important;
+        max-height: ${is80mm ? '36px' : '28px'} !important;
         margin-bottom: 2px !important;
       }
     ` : ''}
@@ -719,12 +705,32 @@ export function renderReceiptHtml(
 }
 
 /**
+ * Automatically resizes a same-origin receipt preview iframe to fit its content cleanly.
+ */
+export function autoResizeReceiptIframe(iframe: HTMLIFrameElement | null, minHeight = 320, maxHeight = 1400) {
+  if (!iframe) return;
+  try {
+    const doc = iframe.contentDocument;
+    if (!doc) return;
+    const height = Math.max(
+      doc.body?.scrollHeight ?? 0,
+      doc.documentElement?.scrollHeight ?? 0
+    );
+    if (height > 0) {
+      iframe.style.height = `${Math.max(minHeight, Math.min(height + 8, maxHeight))}px`;
+    }
+  } catch {
+    // Ignore cross-origin errors
+  }
+}
+
+/**
  * Fast receipt printing: uses Electron silent thermal print when available,
  * otherwise falls back to a fast hidden iframe print without artificial delays.
  */
 export async function printReceiptFast(
   html: string,
-  options?: { silentPrint?: boolean }
+  options?: { silentPrint?: boolean; paperWidth?: '58mm' | '80mm' }
 ): Promise<boolean> {
   if (typeof window === 'undefined' || !html) return false;
 
@@ -733,8 +739,10 @@ export async function printReceiptFast(
     try {
       const res = await desktopBridge.silentPrint(html, {
         silent: options?.silentPrint ?? true,
+        paperWidth: options?.paperWidth === '80mm' ? '80mm' : '58mm',
       });
       if (res?.ok) return true;
+      console.warn('[POSTdinus] Desktop silentPrint returned error, falling back to browser print:', res?.error);
     } catch (err) {
       console.warn('[POSTdinus] Desktop silentPrint failed, falling back to browser print:', err);
     }

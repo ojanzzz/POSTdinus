@@ -17,7 +17,7 @@
   };
 </script>
 
-<div class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0" aria-live="polite">
+<div class="fixed top-16 sm:top-20 right-3 sm:right-5 z-[60] flex flex-col gap-2.5 max-w-sm w-[calc(100%-1.5rem)] sm:w-full pointer-events-none" aria-live="polite">
   {#each toast.toasts as item (item.id)}
     {@const Icon = icons[item.type]}
     <div

@@ -15,7 +15,7 @@
 
 import { user_session_interface } from "../../../user_session/user_session";
 import { global } from "../../../global";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 export default async function(req: Request, url: URL, user_info: user_session_interface) {
     const db = global.database;
@@ -37,7 +37,8 @@ export default async function(req: Request, url: URL, user_info: user_session_in
             value: settings.value
         })
         .from(settings)
-        .where(eq(settings.section, "receipt"));
+        .where(eq(settings.section, "receipt"))
+        .orderBy(asc(settings.id));
 
     const kv = Object.fromEntries(
         res.map((item: { key: string, value: string }) => [item.key, item.value])
@@ -45,7 +46,7 @@ export default async function(req: Request, url: URL, user_info: user_session_in
 
     const out = {
         content: kv.content ?? "",
-        enabled: kv.enabled ?? "false",
+        enabled: kv.enabled ?? "true",
         auto_print: kv.auto_print === "true",
         silent_print: kv.silent_print !== "false",
         compact_mode: kv.compact_mode === "true",

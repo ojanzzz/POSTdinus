@@ -1072,8 +1072,9 @@
           paper_width: strukPaperWidth,
         });
         focusSearchInput();
-        const ok = await printReceiptFast(html, { silentPrint: strukSilentPrint });
+        const ok = await printReceiptFast(html, { silentPrint: strukSilentPrint, paperWidth: strukPaperWidth });
         if (ok) toast.success('Struk otomatis dicetak!');
+        else toast.error('Gagal mencetak struk otomatis. Periksa printer Anda.');
         return;
       }
       receiptModalOpen = true;

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { EditorView, basicSetup } from 'codemirror';
-  import { EditorState, Compartment } from '@codemirror/state';
+  import { Annotation, EditorState, Compartment } from '@codemirror/state';
   import { html } from '@codemirror/lang-html';
   import { oneDark } from '@codemirror/theme-one-dark';
   import { keymap } from '@codemirror/view';
   import { indentWithTab } from '@codemirror/commands';
   import { theme } from '../../stores/theme.svelte';
+
+  const externalSync = Annotation.define<boolean>();
 
   interface Props {
     value?: string;
@@ -27,7 +29,7 @@
   }: Props = $props();
 
   let editorContainer: HTMLDivElement | null = null;
-  let view: EditorView | null = null;
+  let view = $state.raw<EditorView | null>(null);
   const themeCompartment = new Compartment();
   const readonlyCompartment = new Compartment();
 
@@ -63,7 +65,7 @@
     if (!editorContainer) return;
 
     const state = EditorState.create({
-      doc: value || '',
+      doc: value ?? '',
       extensions: [
         basicSetup,
         html(),
@@ -74,6 +76,8 @@
         EditorView.lineWrapping,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
+            const isExternal = update.transactions.some((tr) => tr.annotation(externalSync));
+            if (isExternal) return;
             const currentDoc = update.state.doc.toString();
             if (currentDoc !== value) {
               value = currentDoc;
@@ -92,30 +96,36 @@
 
   // Keep CodeMirror doc in sync when `value` changes from outside
   $effect(() => {
-    if (view && value !== undefined) {
-      const currentDoc = view.state.doc.toString();
-      if (currentDoc !== value) {
-        view.dispatch({
-          changes: { from: 0, to: currentDoc.length, insert: value },
-        });
-      }
+    const nextValue = value ?? '';
+    const activeView = view;
+    if (!activeView) return;
+    const currentDoc = activeView.state.doc.toString();
+    if (currentDoc !== nextValue) {
+      activeView.dispatch({
+        changes: { from: 0, to: currentDoc.length, insert: nextValue },
+        annotations: externalSync.of(true),
+      });
     }
   });
 
   // Reactively switch theme when dark/light mode changes
   $effect(() => {
-    if (view) {
-      view.dispatch({
-        effects: themeCompartment.reconfigure(theme.isDark ? oneDark : []),
+    const isDark = theme.isDark;
+    const activeView = view;
+    if (activeView) {
+      activeView.dispatch({
+        effects: themeCompartment.reconfigure(isDark ? oneDark : []),
       });
     }
   });
 
   // Reactively update readonly state
   $effect(() => {
-    if (view) {
-      view.dispatch({
-        effects: readonlyCompartment.reconfigure(EditorState.readOnly.of(readonly)),
+    const isReadonly = readonly;
+    const activeView = view;
+    if (activeView) {
+      activeView.dispatch({
+        effects: readonlyCompartment.reconfigure(EditorState.readOnly.of(isReadonly)),
       });
     }
   });

@@ -31,17 +31,24 @@ export default async function(req: Request, token: string) {
         )
     )) return new Response("0", {status: 403});
 
-    const body = await req.json();
-    const { enabled, content, auto_print, silent_print, compact_mode, paper_width } = body;
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+        });
+    }
+    const { enabled, content, auto_print, silent_print, compact_mode, paper_width } = body ?? {};
     const now = Date.now();
 
     async function upsertReceiptSetting(key: string, value: string, type: string) {
-        const [existing] = await db
+        const existingRows = await db
             .select({ id: settings.id })
             .from(settings)
-            .where(and(eq(settings.section, "receipt"), eq(settings.key, key)))
-            .limit(1);
-        if (existing) {
+            .where(and(eq(settings.section, "receipt"), eq(settings.key, key)));
+        if (existingRows.length > 0) {
             await db
                 .update(settings)
                 .set({ value, type, modified_ms: now })
@@ -62,32 +69,41 @@ export default async function(req: Request, token: string) {
         await upsertReceiptSetting("content", String(content), "string");
     }
 
-    await upsertReceiptSetting("enabled", String(Boolean(enabled)), "boolean");
+    if (enabled !== undefined && enabled !== null) {
+        await upsertReceiptSetting("enabled", String(enabled === true || String(enabled).toLowerCase() === "true"), "boolean");
+    }
     if (auto_print !== undefined) {
-        await upsertReceiptSetting("auto_print", String(Boolean(auto_print)), "boolean");
+        await upsertReceiptSetting("auto_print", String(auto_print === true || String(auto_print).toLowerCase() === "true"), "boolean");
     }
     if (silent_print !== undefined) {
-        await upsertReceiptSetting("silent_print", String(Boolean(silent_print)), "boolean");
+        await upsertReceiptSetting("silent_print", String(silent_print === true || String(silent_print).toLowerCase() === "true"), "boolean");
     }
     if (compact_mode !== undefined) {
-        await upsertReceiptSetting("compact_mode", String(Boolean(compact_mode)), "boolean");
+        await upsertReceiptSetting("compact_mode", String(compact_mode === true || String(compact_mode).toLowerCase() === "true"), "boolean");
     }
     if (paper_width !== undefined) {
         await upsertReceiptSetting("paper_width", paper_width === "80mm" ? "80mm" : "58mm", "string");
     }
 
+    const enabledBool = enabled !== undefined && enabled !== null
+        ? (enabled === true || String(enabled).toLowerCase() === "true")
+        : undefined;
+
     global.sse_clients.broadcast(JSON.stringify({
         type: 8,
         code: "UPDATE_STRUK_SETTING",
         data: {
-            enabled: Boolean(enabled),
+            enabled: enabledBool,
             content: content !== undefined && content !== null ? String(content) : undefined,
-            auto_print: auto_print !== undefined ? Boolean(auto_print) : undefined,
-            silent_print: silent_print !== undefined ? Boolean(silent_print) : undefined,
-            compact_mode: compact_mode !== undefined ? Boolean(compact_mode) : undefined,
+            auto_print: auto_print !== undefined ? (auto_print === true || String(auto_print).toLowerCase() === "true") : undefined,
+            silent_print: silent_print !== undefined ? (silent_print === true || String(silent_print).toLowerCase() === "true") : undefined,
+            compact_mode: compact_mode !== undefined ? (compact_mode === true || String(compact_mode).toLowerCase() === "true") : undefined,
             paper_width: paper_width === "80mm" ? "80mm" : (paper_width === "58mm" ? "58mm" : undefined),
         }
     }));
 
-    return new Response("", {status: 200});
+    return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+    });
 }

@@ -5,7 +5,7 @@
   import { auth } from '../../stores/auth.svelte';
   import { api } from '../../api/api';
   import { sse } from '../../stores/sse.svelte';
-  import { renderReceiptHtml, printReceiptFast, type StoreInfo } from '../../utils/receipt';
+  import { renderReceiptHtml, printReceiptFast, autoResizeReceiptIframe, type StoreInfo } from '../../utils/receipt';
   import { Printer, Check, ArrowLeft, RefreshCw, AlertCircle } from 'lucide-svelte';
   import type { ReceiptData } from './PaymentModal.svelte';
 
@@ -38,8 +38,9 @@
   async function handlePrint() {
     if (!isReceiptEnabled) return;
     const htmlToPrint = receiptHtml;
+    const paperWidth = strukPaperWidth;
     handleClose();
-    await printReceiptFast(htmlToPrint, { silentPrint: strukSilentPrint });
+    await printReceiptFast(htmlToPrint, { silentPrint: strukSilentPrint, paperWidth });
   }
 
   function handleClose() {
@@ -161,14 +162,17 @@
     {/if}
 
     <!-- Receipt Thermal Paper Container via Isolated Iframe -->
-    <div class="bg-[var(--bg-subtle)] p-3 sm:p-5 rounded-lg border border-neutral-200 dark:border-neutral-800 flex justify-center overflow-x-auto min-h-[440px]">
-      <div class="bg-white rounded shadow-sm border border-neutral-300 dark:border-neutral-700 overflow-hidden w-[330px] max-w-full">
+    <div class="bg-[var(--bg-subtle)] p-2 sm:p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 flex justify-center overflow-x-auto">
+      <div
+        class="bg-white rounded shadow-sm border border-neutral-300 dark:border-neutral-700 overflow-hidden w-full transition-all duration-150 {strukPaperWidth === '80mm' ? 'max-w-[340px]' : 'max-w-[260px]'}"
+      >
         <!-- Render Dynamic HTML Receipt Content in Isolated Iframe -->
         <iframe
           title="Struk Penjualan"
           srcdoc={receiptHtml}
-          class="w-full h-[480px] border-0 bg-white block"
+          class="w-full min-h-[320px] h-[480px] border-0 bg-white block"
           sandbox="allow-same-origin"
+          onload={(e) => autoResizeReceiptIframe(e.currentTarget as HTMLIFrameElement, 300, 1400)}
         ></iframe>
       </div>
     </div>
