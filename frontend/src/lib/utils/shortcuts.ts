@@ -106,12 +106,34 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   toggle_receipt: 'F10',
 };
 
-const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta']);
-const RESERVED_KEYS = new Set(['Enter', 'Escape', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Backspace']);
+const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
+const RESERVED_BARE_KEYS = new Set(['Enter', 'Escape', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+
+function canonicalMainKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (/^f([1-9]|1[0-2])$/i.test(trimmed)) return trimmed.toUpperCase();
+  if (lower === 'space' || lower === 'spacebar' || trimmed === ' ') return 'Space';
+  if (lower === 'plus' || lower === 'add' || lower === 'numpadadd' || trimmed === '+') return 'Plus';
+  if (lower === 'del') return 'Delete';
+  if (lower === 'ins') return 'Insert';
+  if (lower === 'esc') return 'Escape';
+  if (trimmed.length === 1) return trimmed.toUpperCase();
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+function splitCombo(raw: string): string[] {
+  // Preserve trailing "+" or "++" (e.g., "Alt++") by tokenizing safely
+  const replaced = raw.replace(/\+\+/g, '+Plus');
+  const tokens = replaced.split('+').map((p) => p.trim()).filter(Boolean);
+  if (tokens.length === 0 && raw.trim() === '+') return ['Plus'];
+  return tokens;
+}
 
 export function normalizeShortcutString(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  const parts = raw.split('+').map((p) => p.trim()).filter(Boolean);
+  const parts = splitCombo(raw);
   if (parts.length === 0) return '';
   const mods: string[] = [];
   let mainKey = '';
@@ -120,18 +142,12 @@ export function normalizeShortcutString(raw: unknown): string {
     const lower = p.toLowerCase();
     if (lower === 'ctrl' || lower === 'control') {
       if (!mods.includes('Ctrl')) mods.push('Ctrl');
-    } else if (lower === 'alt') {
+    } else if (lower === 'alt' || lower === 'option') {
       if (!mods.includes('Alt')) mods.push('Alt');
     } else if (lower === 'shift') {
       if (!mods.includes('Shift')) mods.push('Shift');
-    } else if (/^f([1-9]|1[0-2])$/i.test(p)) {
-      mainKey = p.toUpperCase();
-    } else if (lower === 'space' || p === ' ') {
-      mainKey = 'Space';
-    } else if (p.length === 1) {
-      mainKey = p.toUpperCase();
     } else {
-      mainKey = p.charAt(0).toUpperCase() + p.slice(1);
+      mainKey = canonicalMainKey(p);
     }
   }
 
@@ -140,45 +156,52 @@ export function normalizeShortcutString(raw: unknown): string {
   return [...ordered, mainKey].join('+');
 }
 
+function extractMainKeyFromEvent(e: KeyboardEvent): string {
+  if (e.key === ' ' || e.code === 'Space') return 'Space';
+  if (e.key === '+' || e.code === 'NumpadAdd') return 'Plus';
+  if (/^f([1-9]|1[0-2])$/i.test(e.key)) return e.key.toUpperCase();
+  if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3);
+  if (/^Digit[0-9]$/.test(e.code)) return e.code.slice(5);
+  if (/^Numpad[0-9]$/.test(e.code)) return e.code;
+  if (e.key && e.key.length === 1) return e.key.toUpperCase();
+  if (e.key && e.key !== 'Unidentified' && e.key !== 'Process') return canonicalMainKey(e.key);
+  if (e.code) return canonicalMainKey(e.code);
+  return '';
+}
+
 export function formatKeyboardEventCombo(e: KeyboardEvent): string | null {
   if (MODIFIER_KEYS.has(e.key)) return null;
   if (e.metaKey) return null;
 
-  let mainKey = '';
-  if (e.key === ' ' || e.code === 'Space') {
-    mainKey = 'Space';
-  } else if (/^f([1-9]|1[0-2])$/i.test(e.key)) {
-    mainKey = e.key.toUpperCase();
-  } else if (e.key.length === 1) {
-    // Use letter/number consistently even when Shift/Alt transforms character
-    if (/^Key[A-Z]$/.test(e.code)) {
-      mainKey = e.code.slice(3);
-    } else if (/^Digit[0-9]$/.test(e.code)) {
-      mainKey = e.code.slice(5);
-    } else {
-      mainKey = e.key.toUpperCase();
-    }
-  } else if (RESERVED_KEYS.has(e.key) && !e.ctrlKey && !e.altKey) {
-    return null;
-  } else {
-    mainKey = e.key.charAt(0).toUpperCase() + e.key.slice(1);
-  }
-
+  const mainKey = extractMainKeyFromEvent(e);
   if (!mainKey) return null;
 
-  // Reject plain single printable letters/digits without Ctrl/Alt so normal typing keeps working
-  const isPlainPrintable = /^[A-Z0-9]$/.test(mainKey) && !e.ctrlKey && !e.altKey;
-  if (isPlainPrintable || (mainKey === 'Space' && !e.ctrlKey && !e.altKey)) {
+  // Keep bare Escape / Enter / Tab / Arrow keys reserved for dialog/list navigation
+  // (with Ctrl or Alt they CAN still be used as shortcuts, e.g. Ctrl+Enter, Alt+ArrowLeft)
+  if (!e.ctrlKey && !e.altKey && !e.shiftKey && RESERVED_BARE_KEYS.has(mainKey)) {
     return null;
   }
 
+  const isAltGraph = typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
   const parts: string[] = [];
-  if (e.ctrlKey) parts.push('Ctrl');
-  if (e.altKey) parts.push('Alt');
-  if (e.shiftKey && !/^F([1-9]|1[0-2])$/.test(mainKey)) parts.push('Shift');
-  else if (e.shiftKey) parts.push('Shift');
+  if (e.ctrlKey && !isAltGraph) parts.push('Ctrl');
+  if (e.altKey || isAltGraph) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
   parts.push(mainKey);
   return parts.join('+');
+}
+
+export function isPlainSingleKeyCombo(combo: string | undefined | null): boolean {
+  const target = normalizeShortcutString(combo);
+  if (!target) return false;
+  const parts = target.split('+');
+  const hasCtrlOrAlt = parts.includes('Ctrl') || parts.includes('Alt');
+  if (hasCtrlOrAlt) return false;
+  const mainKey = parts[parts.length - 1];
+  // Function keys and editing/nav keys work even inside inputs unless noted
+  if (/^F([1-9]|1[0-2])$/.test(mainKey)) return false;
+  if (['Insert', 'Pause'].includes(mainKey)) return false;
+  return true;
 }
 
 export function matchesShortcut(e: KeyboardEvent, combo: string | undefined | null): boolean {
@@ -190,25 +213,24 @@ export function matchesShortcut(e: KeyboardEvent, combo: string | undefined | nu
   const wantShift = parts.includes('Shift');
   const mainKey = parts[parts.length - 1];
 
-  if (Boolean(e.ctrlKey) !== wantCtrl) return false;
-  if (Boolean(e.altKey) !== wantAlt) return false;
-  if (Boolean(e.shiftKey) !== wantShift) return false;
+  const isAltGraph = typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
+  const hasCtrl = Boolean(e.ctrlKey && !isAltGraph);
+  const hasAlt = Boolean(e.altKey || isAltGraph);
+  const hasShift = Boolean(e.shiftKey);
+
+  if (hasCtrl !== wantCtrl) return false;
+  if (hasAlt !== wantAlt) return false;
+  if (hasShift !== wantShift) return false;
   if (e.metaKey) return false;
 
-  let pressedKey = '';
-  if (e.key === ' ' || e.code === 'Space') {
-    pressedKey = 'Space';
-  } else if (/^f([1-9]|1[0-2])$/i.test(e.key)) {
-    pressedKey = e.key.toUpperCase();
-  } else if (e.key.length === 1) {
-    if (/^Key[A-Z]$/.test(e.code)) pressedKey = e.code.slice(3);
-    else if (/^Digit[0-9]$/.test(e.code)) pressedKey = e.code.slice(5);
-    else pressedKey = e.key.toUpperCase();
-  } else {
-    pressedKey = e.key.charAt(0).toUpperCase() + e.key.slice(1);
-  }
-
+  const pressedKey = extractMainKeyFromEvent(e);
   return pressedKey.toLowerCase() === mainKey.toLowerCase();
+}
+
+export function formatShortcutDisplay(combo: string | undefined | null): string {
+  const norm = normalizeShortcutString(combo);
+  if (!norm) return '';
+  return norm.replace(/\bPlus\b/g, '+');
 }
 
 export function mergeShortcuts(input?: Partial<Record<string, unknown>> | null): ShortcutMap {

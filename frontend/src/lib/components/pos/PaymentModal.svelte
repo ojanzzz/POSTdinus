@@ -12,7 +12,7 @@
   import { convertToDynamicQRIS, generateQRCodeDataUrl, extractMerchantName } from '../../utils/qris';
   import { triggerCashDrawer, shouldOpenCashDrawer } from '../../utils/cashdrawer';
   import { cycleTabByArrow } from '../../utils/tabs';
-  import { DEFAULT_SHORTCUTS, matchesShortcut, type ShortcutMap } from '../../utils/shortcuts';
+  import { DEFAULT_SHORTCUTS, matchesShortcut, formatShortcutDisplay, type ShortcutMap } from '../../utils/shortcuts';
   import {
     CheckCircle2,
     AlertCircle,
@@ -760,7 +760,7 @@
       <div class="flex items-center gap-2">
         <Printer class="w-4 h-4 text-[var(--md-sys-color-primary)]" />
         <div>
-          <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)]">Opsi Cetak Nota / Struk ({shortcuts.toggle_receipt})</p>
+          <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)]">Opsi Cetak Nota / Struk ({formatShortcutDisplay(shortcuts.toggle_receipt)})</p>
           <p class="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
             {cetakNota ? 'Buka pratinjau cetak struk setelah selesai' : 'Tanpa Nota (hemat kertas, transaksi tetap tersimpan)'}
           </p>

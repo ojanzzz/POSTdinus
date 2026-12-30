@@ -10,9 +10,25 @@ import { DEFAULT_SHORTCUTS } from "../../GET/settings/shortcuts";
 
 const ALLOWED_KEYS = Object.keys(DEFAULT_SHORTCUTS);
 
+function canonicalMainKey(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const lower = trimmed.toLowerCase();
+    if (/^f([1-9]|1[0-2])$/i.test(trimmed)) return trimmed.toUpperCase();
+    if (lower === "space" || lower === "spacebar" || trimmed === " ") return "Space";
+    if (lower === "plus" || lower === "add" || lower === "numpadadd" || trimmed === "+") return "Plus";
+    if (lower === "del") return "Delete";
+    if (lower === "ins") return "Insert";
+    if (lower === "esc") return "Escape";
+    if (trimmed.length === 1) return trimmed.toUpperCase();
+    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
 function normalizeCombo(raw: unknown): string {
     if (typeof raw !== "string") return "";
-    const parts = raw.split("+").map((p) => p.trim()).filter(Boolean);
+    const replaced = raw.replace(/\+\+/g, "+Plus");
+    let parts = replaced.split("+").map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0 && raw.trim() === "+") parts = ["Plus"];
     if (parts.length === 0) return "";
     const mods: string[] = [];
     let mainKey = "";
@@ -20,18 +36,12 @@ function normalizeCombo(raw: unknown): string {
         const lower = p.toLowerCase();
         if (lower === "ctrl" || lower === "control") {
             if (!mods.includes("Ctrl")) mods.push("Ctrl");
-        } else if (lower === "alt") {
+        } else if (lower === "alt" || lower === "option") {
             if (!mods.includes("Alt")) mods.push("Alt");
         } else if (lower === "shift") {
             if (!mods.includes("Shift")) mods.push("Shift");
-        } else if (/^f([1-9]|1[0-2])$/i.test(p)) {
-            mainKey = p.toUpperCase();
-        } else if (lower === "space" || p === " ") {
-            mainKey = "Space";
-        } else if (p.length === 1) {
-            mainKey = p.toUpperCase();
         } else {
-            mainKey = p.charAt(0).toUpperCase() + p.slice(1);
+            mainKey = canonicalMainKey(p);
         }
     }
     if (!mainKey) return "";

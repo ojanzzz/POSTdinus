@@ -31,6 +31,7 @@
     DEFAULT_SHORTCUTS,
     SHORTCUT_DEFINITIONS,
     formatKeyboardEventCombo,
+    formatShortcutDisplay,
     findShortcutConflicts,
     mergeShortcuts,
     type ShortcutActionKey,
@@ -874,7 +875,7 @@
 
     const combo = formatKeyboardEventCombo(e);
     if (!combo) {
-      toast.warning('Gunakan tombol F1–F12, Delete, atau kombinasi Ctrl/Alt + tombol.');
+      toast.warning('Tombol Enter, Esc, Tab, dan panah tanpa Ctrl/Alt dicadangkan untuk navigasi.');
       return;
     }
 
@@ -1934,12 +1935,13 @@
         <div class="p-3 rounded-lg border border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-300 text-[11px] flex items-start gap-2">
           <Info class="w-4 h-4 shrink-0 mt-0.5" />
           <p class="leading-relaxed">
-            Tombol navigasi standar tetap aktif dan tidak dapat ditimpa:
+            Tombol navigasi standar tetap dicadangkan:
             <strong>Enter</strong> (Konfirmasi / Simpan / Bayar),
             <strong>Esc</strong> (Batal / Tutup Modal),
-            <strong>← / →</strong> (Pindah Tab), dan
-            <strong>↑ / ↓</strong> (Pilih Item / Antrean Pending).
-            Gunakan tombol <strong>F1–F12</strong>, <strong>Delete</strong>, atau kombinasi <strong>Ctrl / Alt + tombol</strong>.
+            <strong>Tab</strong>, dan
+            <strong>← / → / ↑ / ↓</strong>.
+            Selain itu, Anda bebas memakai <strong>tombol atau kombinasi apa saja</strong> (mis. <strong>A</strong>, <strong>1</strong>, <strong>+</strong>, <strong>F1–F12</strong>, <strong>Alt+A</strong>, <strong>Ctrl+Shift+Z</strong>, atau <strong>Ctrl+Enter</strong>).
+            Tombol tunggal biasa otomatis dinonaktifkan saat sedang mengetik di kolom input agar pencarian dan scan barcode tetap aman.
           </p>
         </div>
 
@@ -1972,7 +1974,7 @@
                   {/if}
                 </div>
                 <p class="text-[11px] text-neutral-500 mt-0.5 leading-snug">{def.description}</p>
-                <p class="text-[10px] text-neutral-400 mt-1">Default: <span class="font-mono">{def.defaultCombo}</span></p>
+                <p class="text-[10px] text-neutral-400 mt-1">Default: <span class="font-mono">{formatShortcutDisplay(def.defaultCombo)}</span></p>
               </div>
 
               <div class="flex flex-col items-end gap-1.5 shrink-0">
@@ -1982,7 +1984,7 @@
                   class="min-w-[84px] h-8 px-2.5 rounded-md border text-xs font-mono font-bold transition-all cursor-pointer {isCapturing ? 'border-[var(--brand)] bg-[var(--brand)] text-white animate-pulse' : isConflict ? 'border-amber-500 text-amber-700 dark:text-amber-300 bg-amber-500/10' : 'border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)] text-neutral-900 dark:text-neutral-100 hover:border-[var(--brand)]'}"
                   title={isCapturing ? 'Tekan kombinasi tombol baru atau Esc untuk batal' : 'Klik untuk mengubah tombol'}
                 >
-                  {isCapturing ? 'Tekan...' : currentCombo}
+                  {isCapturing ? 'Tekan...' : formatShortcutDisplay(currentCombo)}
                 </button>
                 {#if currentCombo !== def.defaultCombo}
                   <button

@@ -22,7 +22,7 @@
   import Modal from '../components/ui/Modal.svelte';
   import { triggerCashDrawer, DEFAULT_CASHDRAWER_CONFIG } from '../utils/cashdrawer';
   import { renderReceiptHtml, printReceiptFast, type StoreInfo } from '../utils/receipt';
-  import { DEFAULT_SHORTCUTS, mergeShortcuts, matchesShortcut, isShortcutKeyRegistered, type ShortcutMap } from '../utils/shortcuts';
+  import { DEFAULT_SHORTCUTS, mergeShortcuts, matchesShortcut, isShortcutKeyRegistered, isPlainSingleKeyCombo, formatShortcutDisplay, type ShortcutMap } from '../utils/shortcuts';
   import {
     ShoppingBag,
     ScanBarcode,
@@ -1234,9 +1234,31 @@
     const anyModalOpen = searchModalOpen || paymentModalOpen || receiptModalOpen || openShiftModalOpen || closeShiftModalOpen || holdModalOpen || pendingListModalOpen || shiftReportModalOpen || qtyModalOpen || auditModalOpen || discountModalOpen || quickMemberModalOpen || claimModalOpen || refundModalOpen;
     if (anyModalOpen) return;
 
+    const activeEl = document.activeElement as HTMLElement | null;
+    const isTypingInField = Boolean(
+      activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable)
+    );
+    const hasFieldText = Boolean(isTypingInField && ((activeEl as HTMLInputElement).value?.length ?? 0) > 0);
+
+    const canFire = (combo: string) => {
+      if (isTypingInField && isPlainSingleKeyCombo(combo)) return false;
+      return matchesShortcut(e, combo);
+    };
+
     const isRegisteredShortcut = isShortcutKeyRegistered(e, shortcuts);
+    const wouldFireRegisteredShortcut =
+      canFire(shortcuts.member_search) ||
+      canFire(shortcuts.pending_list) ||
+      canFire(shortcuts.search) ||
+      canFire(shortcuts.edit_qty) ||
+      canFire(shortcuts.remove_item) ||
+      canFire(shortcuts.hold_pending) ||
+      canFire(shortcuts.cash_drawer) ||
+      canFire(shortcuts.pay) ||
+      canFire(shortcuts.pay_alt);
+
     if (sse.status !== 'online') {
-      if (isRegisteredShortcut) {
+      if (wouldFireRegisteredShortcut) {
         e.preventDefault();
         toast.warning('Server sedang terputus (SSE offline).');
       }
@@ -1245,9 +1267,8 @@
 
     // Hardware Barcode Scanner Wedge
     if (!e.ctrlKey && !e.altKey && !e.metaKey) {
-      const activeEl = document.activeElement;
       const isSearchInput = activeEl === searchInputElement;
-      const isOtherInput = !isSearchInput && activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || (activeEl as HTMLElement).isContentEditable);
+      const isOtherInput = !isSearchInput && isTypingInField;
 
       if (!isOtherInput) {
         const now = Date.now();
@@ -1273,13 +1294,8 @@
     }
 
     // Fast Checkout Keyboard Shortcuts (Dynamic / Configurable by Admin)
-    const activeEl = document.activeElement as HTMLElement | null;
-    const isTypingInField = Boolean(
-      activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable)
-    );
-    const hasFieldText = Boolean(isTypingInField && ((activeEl as HTMLInputElement).value?.length ?? 0) > 0);
 
-    if (matchesShortcut(e, shortcuts.member_search)) {
+    if (canFire(shortcuts.member_search)) {
       e.preventDefault();
       if (memberSearchInputEl) {
         memberSearchInputEl.focus();
@@ -1287,42 +1303,42 @@
       } else if (selectedMember) {
         toast.info(`Member aktif: ${selectedMember.nama} (${selectedMember.poin} pts)`);
       }
-    } else if (matchesShortcut(e, shortcuts.pending_list)) {
+    } else if (canFire(shortcuts.pending_list)) {
       e.preventDefault();
       openPendingListModal();
-    } else if (matchesShortcut(e, shortcuts.search)) {
+    } else if (canFire(shortcuts.search)) {
       e.preventDefault();
       focusSearchInput();
-    } else if (matchesShortcut(e, shortcuts.edit_qty)) {
+    } else if (canFire(shortcuts.edit_qty)) {
       e.preventDefault();
       const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
       if (target) openQtyEdit(target);
       else toast.info('Keranjang masih kosong.');
-    } else if (matchesShortcut(e, shortcuts.remove_item)) {
+    } else if (canFire(shortcuts.remove_item)) {
       e.preventDefault();
       const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
       if (target) requestRemoveItem(target);
       else toast.info('Keranjang masih kosong.');
-    } else if (e.key === 'Delete' && !hasFieldText) {
-      const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
-      if (target) {
-        e.preventDefault();
-        requestRemoveItem(target);
-      }
-    } else if (matchesShortcut(e, shortcuts.hold_pending)) {
+    } else if (canFire(shortcuts.hold_pending)) {
       e.preventDefault();
       if (cart.items.length > 0) {
         openHoldModal();
       } else {
         openPendingListModal();
       }
-    } else if (matchesShortcut(e, shortcuts.cash_drawer)) {
+    } else if (canFire(shortcuts.cash_drawer)) {
       e.preventDefault();
       handleManualCashDrawer();
-    } else if (matchesShortcut(e, shortcuts.pay) || matchesShortcut(e, shortcuts.pay_alt)) {
+    } else if (canFire(shortcuts.pay) || canFire(shortcuts.pay_alt)) {
       e.preventDefault();
       openPayment();
-    } else if (e.key === ' ') {
+    } else if (e.key === 'Delete' && !hasFieldText && !isRegisteredShortcut) {
+      const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
+      if (target) {
+        e.preventDefault();
+        requestRemoveItem(target);
+      }
+    } else if (e.key === ' ' && !isRegisteredShortcut) {
       if (!activeEl || (activeEl.tagName !== 'INPUT' && activeEl.tagName !== 'TEXTAREA' && activeEl.tagName !== 'SELECT' && activeEl.tagName !== 'BUTTON' && activeEl.tagName !== 'A' && !activeEl.isContentEditable && !activeEl.closest('[role="button"]'))) {
         e.preventDefault();
         openPayment();
@@ -1388,7 +1404,7 @@
       <button
         type="button"
         onclick={openPendingListModal}
-        title={`Daftar Transaksi Pending (${shortcuts.hold_pending} saat keranjang kosong / ${shortcuts.pending_list})`}
+        title={`Daftar Transaksi Pending (${formatShortcutDisplay(shortcuts.hold_pending)} saat keranjang kosong / ${formatShortcutDisplay(shortcuts.pending_list)})`}
         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)] transition-all cursor-pointer"
       >
         <PlayCircle class="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
@@ -1411,10 +1427,10 @@
           type="button"
           onclick={handleManualCashDrawer}
           class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)] transition-all cursor-pointer"
-          title={`Buka Laci Kasir (${shortcuts.cash_drawer})`}
+          title={`Buka Laci Kasir (${formatShortcutDisplay(shortcuts.cash_drawer)})`}
         >
           <Coins class="w-3.5 h-3.5 text-amber-500" />
-          <span>{shortcuts.cash_drawer} Laci</span>
+          <span>{formatShortcutDisplay(shortcuts.cash_drawer)} Laci</span>
         </button>
       {/if}
 
@@ -1457,16 +1473,16 @@
   <!-- Compact Keyboard Shortcut Bar -->
   <div class="hidden sm:flex flex-wrap items-center gap-2 px-3 py-2 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/40 text-[11px] text-[var(--md-sys-color-on-surface-variant)] select-none">
     <span class="font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1"><Keyboard class="w-3.5 h-3.5" /> Pintasan:</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.search}</kbd> Cari</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.edit_qty}</kbd> Ubah Qty</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">Del/{shortcuts.remove_item}</kbd> Hapus</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.hold_pending}</kbd> {cart.items.length > 0 ? 'Hold' : 'Pending'}</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.pending_list}</kbd> Antrean</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.search)}</kbd> Cari</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.edit_qty)}</kbd> Ubah Qty</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">Del/{formatShortcutDisplay(shortcuts.remove_item)}</kbd> Hapus</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.hold_pending)}</kbd> {cart.items.length > 0 ? 'Hold' : 'Pending'}</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.pending_list)}</kbd> Antrean</span>
     {#if auth.publicInfo?.cashdrawer?.enabled}
-      <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.cash_drawer}</kbd> Laci</span>
+      <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.cash_drawer)}</kbd> Laci</span>
     {/if}
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.pay_alt}/{shortcuts.pay}</kbd> Bayar</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.member_search}</kbd> Member</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.pay_alt)}/{formatShortcutDisplay(shortcuts.pay)}</kbd> Bayar</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.member_search)}</kbd> Member</span>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1524,7 +1540,7 @@
               }
               handleSearchKeydown(e);
             }}
-            placeholder={`Scan barcode atau ketik nama produk… (${shortcuts.search} / Enter)`}
+            placeholder={`Scan barcode atau ketik nama produk… (${formatShortcutDisplay(shortcuts.search)} / Enter)`}
             aria-label="Scan barcode atau ketik nama produk"
             class="w-full h-12 pl-12 pr-28 rounded-full border text-xs sm:text-sm font-medium transition-all duration-150
               border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] shadow-2xs focus:border-[var(--md-sys-color-primary)] focus:bg-[var(--md-sys-color-surface)] focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/20 focus:outline-none {isScanningActive ? 'border-emerald-500 ring-2 ring-emerald-500/30' : ''}"
@@ -1576,7 +1592,7 @@
             </div>
             <h3 class="text-sm font-bold text-[var(--md-sys-color-on-surface)]">Keranjang Belanja Kosong</h3>
             <p class="text-xs text-[var(--md-sys-color-on-surface-variant)] max-w-sm mt-1">
-              Scan barcode produk, ketik nama barang di atas, atau tekan <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container)] font-mono">{shortcuts.search}</kbd>.
+              Scan barcode produk, ketik nama barang di atas, atau tekan <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container)] font-mono">{formatShortcutDisplay(shortcuts.search)}</kbd>.
             </p>
           </div>
         {:else}
@@ -1652,7 +1668,7 @@
                           type="button"
                           onclick={(e) => { e.stopPropagation(); openQtyEdit(item); }}
                           class="min-w-[3.2rem] px-2 py-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-primary-container)]/50 text-xs font-bold tabular-nums text-center cursor-pointer"
-                          title={`Klik atau tekan ${shortcuts.edit_qty} untuk ubah qty / timbangan`}
+                          title={`Klik atau tekan ${formatShortcutDisplay(shortcuts.edit_qty)} untuk ubah qty / timbangan`}
                         >
                           {formatNumber(item.jumlah_barang)} {item.satuan !== 'pcs' ? item.satuan : ''}
                         </button>
@@ -1676,7 +1692,7 @@
                         type="button"
                         onclick={(e) => { e.stopPropagation(); requestRemoveItem(item); }}
                         class="p-1.5 rounded-full text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                        title={`Hapus Item (Del / ${shortcuts.remove_item})`}
+                        title={`Hapus Item (Del / ${formatShortcutDisplay(shortcuts.remove_item)})`}
                       >
                         <Trash2 class="w-4 h-4" />
                       </button>
@@ -1729,7 +1745,7 @@
                 bind:value={memberSearchQuery}
                 oninput={(e) => onMemberInput((e.currentTarget as HTMLInputElement).value)}
                 onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); searchMember(); } }}
-                placeholder={`Cari Member (${shortcuts.member_search}) / No. HP...`}
+                placeholder={`Cari Member (${formatShortcutDisplay(shortcuts.member_search)}) / No. HP...`}
                 class="flex-1 h-8 px-3 rounded-full border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface)] text-[11px]"
               />
               <button type="button" onclick={searchMember} class="px-2.5 h-8 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[11px] font-bold cursor-pointer">Cari</button>
@@ -1791,7 +1807,7 @@
             class="w-full rounded-full font-bold shadow-sm"
           >
             <CreditCard class="w-4 h-4" />
-            <span>Bayar Sekarang ({shortcuts.pay} / Space)</span>
+            <span>Bayar Sekarang ({formatShortcutDisplay(shortcuts.pay)} / Space)</span>
           </Button>
 
           <div class="grid grid-cols-2 gap-2">
@@ -1801,10 +1817,10 @@
                 size="sm"
                 onclick={openHoldModal}
                 class="rounded-full"
-                title={`Parkir transaksi saat ini (${shortcuts.hold_pending})`}
+                title={`Parkir transaksi saat ini (${formatShortcutDisplay(shortcuts.hold_pending)})`}
               >
                 <PauseCircle class="w-3.5 h-3.5" />
-                <span>Hold ({shortcuts.hold_pending})</span>
+                <span>Hold ({formatShortcutDisplay(shortcuts.hold_pending)})</span>
               </Button>
             {:else}
               <Button
@@ -1812,10 +1828,10 @@
                 size="sm"
                 onclick={openPendingListModal}
                 class="rounded-full {pendingList.length > 0 ? 'border-[var(--md-sys-color-primary)]/60 text-[var(--md-sys-color-primary)]' : ''}"
-                title={`Lihat daftar transaksi pending (${shortcuts.hold_pending} / ${shortcuts.pending_list})`}
+                title={`Lihat daftar transaksi pending (${formatShortcutDisplay(shortcuts.hold_pending)} / ${formatShortcutDisplay(shortcuts.pending_list)})`}
               >
                 <PlayCircle class="w-3.5 h-3.5" />
-                <span>Pending ({pendingList.length}) ({shortcuts.hold_pending})</span>
+                <span>Pending ({pendingList.length}) ({formatShortcutDisplay(shortcuts.hold_pending)})</span>
               </Button>
             {/if}
 
@@ -1970,7 +1986,7 @@
 </Modal>
 
 <!-- HOLD / PARKIR TRANSAKSI MODAL -->
-<Modal bind:open={holdModalOpen} title={`Parkir / Pending Transaksi (${shortcuts.hold_pending})`} size="sm" onclose={focusSearchInput}>
+<Modal bind:open={holdModalOpen} title={`Parkir / Pending Transaksi (${formatShortcutDisplay(shortcuts.hold_pending)})`} size="sm" onclose={focusSearchInput}>
   <div class="space-y-3">
     <div>
       <label for="hold-name" class="block text-xs font-bold mb-1">Nama / Kode Antrean</label>
@@ -2042,7 +2058,7 @@
 </Modal>
 
 <!-- UBAH QTY MODAL (F2 - Supports Decimal) -->
-<Modal bind:open={qtyModalOpen} title={`Ubah Jumlah / Berat (${shortcuts.edit_qty})`} size="sm" onclose={focusSearchInput}>
+<Modal bind:open={qtyModalOpen} title={`Ubah Jumlah / Berat (${formatShortcutDisplay(shortcuts.edit_qty)})`} size="sm" onclose={focusSearchInput}>
   {#if qtyTargetItem}
     <div class="space-y-3">
       <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)]">{qtyTargetItem.nama_barang}</p>

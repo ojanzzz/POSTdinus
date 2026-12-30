@@ -657,8 +657,12 @@ export function renderReceiptHtml(
     @media print {
       html, body {
         width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
         margin: 0 !important;
         padding: 0 !important;
+        display: block !important;
+        overflow: visible !important;
         background: #ffffff !important;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
@@ -667,17 +671,23 @@ export function renderReceiptHtml(
         width: 100% !important;
         max-width: ${paperWidth} !important;
         margin: 0 auto !important;
-        padding: ${compactMode ? '1.5mm 2mm' : '2.5mm 3mm'} !important;
+        padding: ${compactMode ? '1mm 1.5mm' : '1.5mm 2mm'} !important;
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+      }
+      .receipt > *:last-child {
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
       }
     }
     ${compactMode ? `
       .receipt {
-        padding: 1.5mm 2mm !important;
+        padding: 1mm 1.5mm !important;
         font-size: ${is80mm ? '10.5px' : '9.5px'} !important;
         line-height: 1.18 !important;
       }
-      .receipt .header, .receipt .footer { margin: 2px 0 !important; padding-top: 3px !important; padding-bottom: 3px !important; }
-      .receipt .divider, .receipt .divider-dot, .receipt .line, .receipt hr { margin: 3px 0 !important; }
+      .receipt .header, .receipt .footer { margin: 2px 0 !important; padding-top: 2px !important; padding-bottom: 1px !important; }
+      .receipt .divider, .receipt .divider-dot, .receipt .line, .receipt hr { margin: 2.5px 0 !important; }
       .receipt h1, .receipt h2, .receipt h3, .receipt .store-name {
         font-size: ${is80mm ? '13px' : '11.5px'} !important;
         margin-bottom: 1px !important;
@@ -687,6 +697,10 @@ export function renderReceiptHtml(
         margin-top: 1px !important;
         margin-bottom: 1px !important;
         line-height: 1.18 !important;
+      }
+      .receipt > *:last-child {
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
       }
       .receipt-logo {
         max-height: ${is80mm ? '36px' : '28px'} !important;
@@ -776,20 +790,25 @@ export function buildTestPrintHtml(
   <style>
     @page { margin: 0; size: ${paperWidth} auto; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
+    html, body {
+      width: 100%;
+      height: auto;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
       background: #ffffff;
       color: #000000;
       font-family: 'Courier New', ui-monospace, monospace;
-      padding: ${compact ? '1.5mm' : '3mm'};
       font-size: ${compact ? '9.5px' : '11px'};
-      line-height: 1.3;
+      line-height: 1.25;
     }
-    .receipt { width: 100%; max-width: ${paperWidth}; margin: 0 auto; }
+    .receipt { width: 100%; max-width: ${paperWidth}; margin: 0 auto; padding: ${compact ? '1mm 1.5mm' : '1.5mm 2mm'}; }
+    .receipt > *:last-child { margin-bottom: 0; padding-bottom: 0; }
     .c { text-align: center; }
     .b { font-weight: bold; }
-    .line { border-top: 1px dashed #000; margin: 4px 0; }
+    .line { border-top: 1px dashed #000; margin: 3px 0; }
     .row { display: flex; justify-content: space-between; gap: 6px; font-size: ${compact ? '9px' : '10px'}; }
-    .ruler { font-size: 9px; letter-spacing: 0; overflow: hidden; white-space: nowrap; text-align: center; margin: 3px 0; }
+    .ruler { font-size: 9px; letter-spacing: 0; overflow: hidden; white-space: nowrap; text-align: center; margin: 2px 0; }
   </style>
 </head>
 <body>

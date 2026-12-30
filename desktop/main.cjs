@@ -543,6 +543,8 @@ app.whenReady().then(async () => {
     if (!html) return { ok: false, error: "Konten struk kosong." };
     const silent = payload?.options?.silent !== false;
     const is80mm = payload?.options?.paperWidth === "80mm";
+    const widthMm = is80mm ? 80 : 58;
+    const contentWidthPx = Math.round((widthMm * 96) / 25.4);
     const requestedPrinter =
       typeof payload?.options?.printerName === "string"
         ? payload.options.printerName.trim()
@@ -556,11 +558,40 @@ app.whenReady().then(async () => {
       fs.unlink(tempFile, () => {});
     };
     try {
-      await fs.promises.writeFile(tempFile, html, "utf8");
+      // Inject tight print rules before measuring so zero extra blank paper feeds below
+      const tightPrintStyle = `<style id="postdinus-tight-print">
+        html, body {
+          width: ${widthMm}mm !important;
+          max-width: ${widthMm}mm !important;
+          height: auto !important;
+          min-height: 0 !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          display: block !important;
+          overflow: visible !important;
+          background: #ffffff !important;
+        }
+        .receipt {
+          width: 100% !important;
+          max-width: ${widthMm}mm !important;
+          margin: 0 !important;
+          padding-bottom: 1mm !important;
+        }
+        .receipt > *:last-child {
+          margin-bottom: 0 !important;
+          padding-bottom: 0 !important;
+        }
+      </style>`;
+      const preparedHtml = html.includes("</head>")
+        ? html.replace("</head>", `${tightPrintStyle}</head>`)
+        : `${tightPrintStyle}${html}`;
+
+      await fs.promises.writeFile(tempFile, preparedHtml, "utf8");
       printWin = new BrowserWindow({
         show: false,
-        width: is80mm ? 340 : 250,
-        height: 680,
+        width: contentWidthPx,
+        height: 120,
+        useContentSize: true,
         webPreferences: {
           contextIsolation: true,
           nodeIntegration: false,
@@ -568,7 +599,40 @@ app.whenReady().then(async () => {
         },
       });
       await printWin.loadFile(tempFile);
-      await new Promise((r) => setTimeout(r, 80));
+
+      // Wait for fonts & images (e.g. store logo) to finish loading before measuring exact height
+      const measuredPx = await printWin.webContents.executeJavaScript(`
+        (async () => {
+          try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch {}
+          const imgs = Array.from(document.querySelectorAll('img'));
+          await Promise.all(imgs.map((img) => {
+            if (img.complete) return Promise.resolve();
+            return new Promise((res) => {
+              const t = setTimeout(res, 1500);
+              img.addEventListener('load', () => { clearTimeout(t); res(); }, { once: true });
+              img.addEventListener('error', () => { clearTimeout(t); res(); }, { once: true });
+            });
+          }));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const receipt = document.querySelector('.receipt') || document.body;
+          const rectH = receipt ? receipt.getBoundingClientRect().height : 0;
+          const bodyRectH = document.body ? document.body.getBoundingClientRect().height : 0;
+          const scrollH = Math.max(
+            receipt ? receipt.scrollHeight : 0,
+            document.body ? document.body.scrollHeight : 0
+          );
+          const candidate = Math.max(rectH, bodyRectH, Math.min(scrollH, Math.max(rectH, bodyRectH) + 16));
+          return Math.ceil(candidate);
+        })()
+      `);
+
+      const heightMm = Math.max(20, Math.ceil((Number(measuredPx || 0) * 25.4) / 96) + 2);
+
+      // Lock @page exact height to prevent Chromium / Windows driver from feeding extra blank tail
+      await printWin.webContents.insertCSS(
+        `@page { size: ${widthMm}mm ${heightMm}mm !important; margin: 0 !important; }`
+      );
+      await new Promise((r) => setTimeout(r, 40));
 
       let deviceName = "";
       if (requestedPrinter) {
@@ -596,7 +660,12 @@ app.whenReady().then(async () => {
       const printOptions = {
         silent,
         printBackground: true,
+        landscape: false,
         margins: { marginType: "none" },
+        pageSize: {
+          width: widthMm * 1000,
+          height: heightMm * 1000,
+        },
       };
       if (deviceName) {
         printOptions.deviceName = deviceName;
@@ -605,7 +674,7 @@ app.whenReady().then(async () => {
       return await new Promise((resolve) => {
         printWin.webContents.print(printOptions, (success, failureReason) => {
           cleanup();
-          if (success) resolve({ ok: true, printerUsed: deviceName || "default" });
+          if (success) resolve({ ok: true, printerUsed: deviceName || "default", paperHeightMm: heightMm });
           else resolve({ ok: false, error: failureReason || "Gagal mencetak struk." });
         });
       });
