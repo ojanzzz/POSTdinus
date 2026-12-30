@@ -1745,7 +1745,7 @@
                       }
                       toast.success('Variabel {{logo}} berhasil disisipkan ke template struk!');
                     }}
-                    title="Sisipkan {{logo}} tepat di atas nama toko"
+                    title={"Sisipkan {{logo}} tepat di atas nama toko"}
                     class="text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800"
                   >
                     <ImageIcon class="w-3.5 h-3.5" />
