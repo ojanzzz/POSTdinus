@@ -18,12 +18,24 @@
   import Modal from '../../components/ui/Modal.svelte';
   import {
     renderReceiptHtml,
-    printReceiptFast,
+    printReceiptDetailed,
+    listDesktopPrinters,
+    buildTestPrintHtml,
     autoResizeReceiptIframe,
     RECEIPT_PRESETS,
     TEMPLATE_VARIABLES,
-    type StoreInfo
+    type StoreInfo,
+    type DesktopPrinterInfo
   } from '../../utils/receipt';
+  import {
+    DEFAULT_SHORTCUTS,
+    SHORTCUT_DEFINITIONS,
+    formatKeyboardEventCombo,
+    findShortcutConflicts,
+    mergeShortcuts,
+    type ShortcutActionKey,
+    type ShortcutMap
+  } from '../../utils/shortcuts';
   import { formatRupiah, formatDateTime } from '../../utils/format';
   import { cycleTabByArrow } from '../../utils/tabs';
   import {
@@ -78,7 +90,8 @@
     Network,
     ExternalLink,
     ShieldCheck,
-    Terminal
+    Terminal,
+    Keyboard
   } from 'lucide-svelte';
 
   export interface StoreSettings {
@@ -99,6 +112,7 @@
     silent_print?: boolean | string | null;
     compact_mode?: boolean | string | null;
     paper_width?: '58mm' | '80mm' | string | null;
+    printer_name?: string | null;
   }
 
   export interface NetworkInterfaceInfo {
@@ -124,7 +138,7 @@
   }
 
   let loading = $state(true);
-  let activeTab = $state<'toko' | 'struk' | 'qris' | 'cashdrawer' | 'network' | 'supervisor'>('toko');
+  let activeTab = $state<'toko' | 'struk' | 'shortcuts' | 'qris' | 'cashdrawer' | 'network' | 'supervisor'>('toko');
 
   // Supervisor PIN settings state
   let supPinEnabled = $state(false);
@@ -314,6 +328,13 @@
   let initialStrukCompactMode = $state(false);
   let strukPaperWidth = $state<'58mm' | '80mm'>('58mm');
   let initialStrukPaperWidth = $state<'58mm' | '80mm'>('58mm');
+  let strukPrinterName = $state('');
+  let initialStrukPrinterName = $state('');
+  let desktopPrintersAvailable = $state(false);
+  let desktopPrinters = $state<DesktopPrinterInfo[]>([]);
+  let loadingPrinters = $state(false);
+  let printerLoadError = $state<string | null>(null);
+  let isTestingPrinter = $state(false);
   let isSavingStruk = $state(false);
   let strukErrorMessage = $state<string | null>(null);
   let previewWidth = $state<'58mm' | '80mm'>('58mm');
@@ -325,7 +346,30 @@
     strukAutoPrint !== initialStrukAutoPrint ||
     strukSilentPrint !== initialStrukSilentPrint ||
     strukCompactMode !== initialStrukCompactMode ||
-    strukPaperWidth !== initialStrukPaperWidth
+    strukPaperWidth !== initialStrukPaperWidth ||
+    strukPrinterName !== initialStrukPrinterName
+  );
+
+  const isSavedPrinterMissing = $derived(
+    Boolean(
+      desktopPrintersAvailable &&
+      strukPrinterName &&
+      desktopPrinters.length > 0 &&
+      !desktopPrinters.some((p) => p.name === strukPrinterName || p.displayName === strukPrinterName)
+    )
+  );
+
+  // Keyboard Shortcuts form state
+  let shortcuts = $state<ShortcutMap>({ ...DEFAULT_SHORTCUTS });
+  let initialShortcuts = $state<ShortcutMap>({ ...DEFAULT_SHORTCUTS });
+  let capturingShortcutKey = $state<ShortcutActionKey | null>(null);
+  let isSavingShortcuts = $state(false);
+  let shortcutsErrorMessage = $state<string | null>(null);
+
+  const shortcutConflicts = $derived(findShortcutConflicts(shortcuts));
+  const hasShortcutConflicts = $derived(Object.keys(shortcutConflicts).length > 0);
+  const isShortcutsChanged = $derived(
+    SHORTCUT_DEFINITIONS.some((def) => shortcuts[def.key] !== initialShortcuts[def.key])
   );
 
   // QRIS form state
@@ -379,7 +423,7 @@
     cdBaudRate !== initialCdBaudRate
   );
 
-  const hasUnsavedChanges = $derived(isStoreChanged || isStrukChanged || isQrisChanged || isCdChanged);
+  const hasUnsavedChanges = $derived(isStoreChanged || isStrukChanged || isShortcutsChanged || isQrisChanged || isCdChanged);
 
   // Variable modal dialog state
   let showVariableModal = $state(false);
@@ -456,16 +500,23 @@
   async function fetchData(silent = false) {
     if (!silent) loading = true;
     try {
-      const [storeRes, strukRes, qrisRes, cdRes, netRes] = await Promise.all([
+      const [storeRes, strukRes, shortcutsRes, qrisRes, cdRes, netRes] = await Promise.all([
         api.get<StoreSettings>('/api/settings/toko').catch(() => null),
         api.get<StrukSettings>('/api/settings/struk').catch((err) => {
           console.error('Failed fetching struk settings:', err);
           return null;
         }),
+        api.get<Record<string, string>>('/api/settings/shortcuts').catch(() => null),
         api.get<any>('/api/settings/qris').catch(() => null),
         api.get<any>('/api/settings/cashdrawer').catch(() => null),
         api.get<any>('/api/settings/network').catch(() => null),
       ]);
+
+      if (shortcutsRes && typeof shortcutsRes === 'object') {
+        const merged = mergeShortcuts(shortcutsRes);
+        shortcuts = { ...merged };
+        initialShortcuts = { ...merged };
+      }
 
       if (netRes && netRes.status === 'ok') {
         networkInfo = netRes;
@@ -524,6 +575,10 @@
         initialStrukPaperWidth = pw;
         previewWidth = pw;
 
+        const pName = typeof strukRes.printer_name === 'string' ? strukRes.printer_name : '';
+        strukPrinterName = pName;
+        initialStrukPrinterName = pName;
+
         const rawContent = strukRes.content ?? strukRes.store_struk ?? strukRes.value ?? '';
         const loaded = rawContent.trim() ? rawContent : RECEIPT_PRESETS[0].template;
         strukContent = loaded;
@@ -540,6 +595,8 @@
         strukPaperWidth = '58mm';
         initialStrukPaperWidth = '58mm';
         previewWidth = '58mm';
+        strukPrinterName = '';
+        initialStrukPrinterName = '';
         strukContent = RECEIPT_PRESETS[0].template;
         initialStrukContent = RECEIPT_PRESETS[0].template;
       }
@@ -732,6 +789,19 @@
     toast.info('Logo ditandai untuk dihapus. Klik Simpan Pengaturan Toko untuk menerapkan.');
   }
 
+  async function refreshPrintersList() {
+    loadingPrinters = true;
+    printerLoadError = null;
+    try {
+      const res = await listDesktopPrinters();
+      desktopPrintersAvailable = res.available;
+      desktopPrinters = res.printers;
+      if (res.error) printerLoadError = res.error;
+    } finally {
+      loadingPrinters = false;
+    }
+  }
+
   async function handleSaveStruk(): Promise<boolean> {
     strukErrorMessage = null;
     isSavingStruk = true;
@@ -743,6 +813,7 @@
         silent_print: strukSilentPrint,
         compact_mode: strukCompactMode,
         paper_width: strukPaperWidth,
+        printer_name: strukPrinterName,
       });
       initialStrukContent = strukContent;
       initialStrukEnabled = isStrukEnabled;
@@ -750,7 +821,8 @@
       initialStrukSilentPrint = strukSilentPrint;
       initialStrukCompactMode = strukCompactMode;
       initialStrukPaperWidth = strukPaperWidth;
-      toast.success('Pengaturan format struk berhasil disimpan!');
+      initialStrukPrinterName = strukPrinterName;
+      toast.success('Pengaturan format struk & printer berhasil disimpan!');
       return true;
     } catch (err: any) {
       strukErrorMessage = err.message || 'Gagal menyimpan format struk.';
@@ -759,6 +831,55 @@
     } finally {
       isSavingStruk = false;
     }
+  }
+
+  async function handleSaveShortcuts(): Promise<boolean> {
+    shortcutsErrorMessage = null;
+    if (hasShortcutConflicts) {
+      shortcutsErrorMessage = 'Terdapat tombol shortcut yang bentrok. Pastikan setiap aksi memakai tombol unik.';
+      toast.error(shortcutsErrorMessage);
+      return false;
+    }
+    isSavingShortcuts = true;
+    try {
+      await api.patch('/api/settings/shortcuts', { ...shortcuts });
+      initialShortcuts = { ...shortcuts };
+      toast.success('Pengaturan tombol shortcut berhasil disimpan & disinkronkan ke Kasir!');
+      return true;
+    } catch (err: any) {
+      shortcutsErrorMessage = err.message || 'Gagal menyimpan pengaturan shortcut.';
+      toast.error(shortcutsErrorMessage);
+      return false;
+    } finally {
+      isSavingShortcuts = false;
+    }
+  }
+
+  function resetShortcutsToDefault() {
+    shortcuts = { ...DEFAULT_SHORTCUTS };
+    capturingShortcutKey = null;
+    shortcutsErrorMessage = null;
+    toast.info('Shortcut dikembalikan ke bawaan. Klik Simpan untuk menerapkan.');
+  }
+
+  function handleCaptureShortcutKeydown(e: KeyboardEvent) {
+    if (!capturingShortcutKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (e.key === 'Escape') {
+      capturingShortcutKey = null;
+      return;
+    }
+
+    const combo = formatKeyboardEventCombo(e);
+    if (!combo) {
+      toast.warning('Gunakan tombol F1–F12, Delete, atau kombinasi Ctrl/Alt + tombol.');
+      return;
+    }
+
+    shortcuts[capturingShortcutKey] = combo;
+    capturingShortcutKey = null;
   }
 
   async function handleQrisImageUpload(e: Event) {
@@ -882,7 +1003,7 @@
   }
 
   async function handleSaveAll() {
-    if (isSavingStore || isSavingStruk || isSavingQris || isSavingCd) return;
+    if (isSavingStore || isSavingStruk || isSavingShortcuts || isSavingQris || isSavingCd) return;
 
     if (isStoreChanged) {
       const ok = await handleSaveStore();
@@ -894,6 +1015,14 @@
 
     if (isStrukChanged) {
       await handleSaveStruk();
+    }
+
+    if (isShortcutsChanged) {
+      const ok = await handleSaveShortcuts();
+      if (!ok && activeTab !== 'shortcuts') {
+        activeTab = 'shortcuts';
+        return;
+      }
     }
 
     if (isQrisChanged) {
@@ -924,8 +1053,14 @@
       strukSilentPrint = initialStrukSilentPrint;
       strukCompactMode = initialStrukCompactMode;
       strukPaperWidth = initialStrukPaperWidth;
+      strukPrinterName = initialStrukPrinterName;
       previewWidth = initialStrukPaperWidth;
       strukErrorMessage = null;
+    }
+    if (isShortcutsChanged) {
+      shortcuts = { ...initialShortcuts };
+      capturingShortcutKey = null;
+      shortcutsErrorMessage = null;
     }
     if (isQrisChanged) {
       qrisEnabled = initialQrisEnabled;
@@ -962,14 +1097,41 @@
   }
 
   async function handleTestPrint() {
-    const ok = await printReceiptFast(renderedPreviewHtml, {
+    const res = await printReceiptDetailed(renderedPreviewHtml, {
       silentPrint: strukSilentPrint,
       paperWidth: previewWidth,
+      printerName: strukPrinterName,
+      strictPrinter: Boolean(strukPrinterName),
     });
-    if (ok) {
-      toast.success(`Uji cetak (${previewWidth}) berhasil dikirim ke printer.`);
+    if (res.ok) {
+      toast.success(`Uji cetak (${previewWidth}) berhasil dikirim ke printer${res.printerUsed ? `: ${res.printerUsed}` : ''}.`);
     } else {
-      toast.error('Gagal melakukan uji cetak. Pastikan printer terhubung.');
+      toast.error(res.error || 'Gagal melakukan uji cetak. Pastikan printer terhubung.');
+    }
+  }
+
+  async function handleTestDefaultPrinter() {
+    isTestingPrinter = true;
+    try {
+      const html = buildTestPrintHtml(sampleStoreInfo, {
+        paperWidth: strukPaperWidth,
+        compactMode: strukCompactMode,
+        printerLabel: strukPrinterName || 'Default Sistem',
+      });
+      const res = await printReceiptDetailed(html, {
+        silentPrint: strukSilentPrint,
+        paperWidth: strukPaperWidth,
+        printerName: strukPrinterName,
+        strictPrinter: Boolean(strukPrinterName),
+      });
+      if (res.ok) {
+        const target = strukPrinterName || 'Default Sistem';
+        toast.success(`Test print berhasil dikirim ke "${target}" (${strukPaperWidth}).`);
+      } else {
+        toast.error(res.error || 'Gagal melakukan test print ke printer yang dipilih.');
+      }
+    } finally {
+      isTestingPrinter = false;
     }
   }
 
@@ -978,10 +1140,11 @@
 
   onMount(() => {
     fetchData();
+    refreshPrintersList();
     initDesktopUpdaterInfo();
     sseUnsub = sse.subscribe((event) => {
-      if (event?.code === 'UPDATE_TOKO_SETTING' || event?.code === 'UPDATE_STRUK_SETTING') {
-        if (!isSavingStruk && !isSavingStore && !isSavingQris && !isSavingCd && !hasUnsavedChanges) {
+      if (event?.code === 'UPDATE_TOKO_SETTING' || event?.code === 'UPDATE_STRUK_SETTING' || event?.code === 'UPDATE_SHORTCUTS_SETTING') {
+        if (!isSavingStruk && !isSavingShortcuts && !isSavingStore && !isSavingQris && !isSavingCd && !hasUnsavedChanges) {
           fetchData(true);
         }
       }
@@ -996,6 +1159,11 @@
 
 <svelte:window
   onkeydown={(e) => {
+    if (capturingShortcutKey) {
+      handleCaptureShortcutKeydown(e);
+      return;
+    }
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       if (hasUnsavedChanges) {
         e.preventDefault();
@@ -1004,9 +1172,10 @@
       return;
     }
 
-    const tabs: Array<'toko' | 'struk' | 'qris' | 'cashdrawer' | 'network' | 'supervisor'> = [
+    const tabs: Array<'toko' | 'struk' | 'shortcuts' | 'qris' | 'cashdrawer' | 'network' | 'supervisor'> = [
       'toko',
       'struk',
+      'shortcuts',
       'qris',
       'cashdrawer',
       'network',
@@ -1014,6 +1183,7 @@
     ];
     cycleTabByArrow(e, tabs, activeTab, (next) => {
       activeTab = next;
+      if (next === 'struk') refreshPrintersList();
       if (next === 'network') fetchNetworkInfo();
       if (next === 'supervisor') fetchSupervisorSettings();
     });
@@ -1054,12 +1224,24 @@
 
     <button
       type="button"
-      onclick={() => (activeTab = 'struk')}
+      onclick={() => { activeTab = 'struk'; refreshPrintersList(); }}
       class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'struk' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <Receipt class="w-3.5 h-3.5" />
       <span>Format Struk Belanja</span>
       {#if isStrukChanged}
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-500" title="Ada perubahan belum disimpan"></span>
+      {/if}
+    </button>
+
+    <button
+      type="button"
+      onclick={() => { activeTab = 'shortcuts'; capturingShortcutKey = null; }}
+      class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'shortcuts' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
+    >
+      <Keyboard class="w-3.5 h-3.5" />
+      <span>Shortcut Keyboard</span>
+      {#if isShortcutsChanged}
         <span class="w-1.5 h-1.5 rounded-full bg-amber-500" title="Ada perubahan belum disimpan"></span>
       {/if}
     </button>
@@ -1419,6 +1601,112 @@
             />
           </label>
         </div>
+
+        <!-- Pilih Printer Default & Test Print -->
+        <div class="pt-4 border-t border-neutral-200 dark:border-neutral-800 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
+                <Printer class="w-3.5 h-3.5 text-[var(--brand)]" />
+                <span>Printer Default Struk</span>
+              </h4>
+              <p class="text-[11px] text-neutral-500 mt-0.5">
+                Pilih printer thermal yang dipakai untuk cetak otomatis / cepat dan lakukan uji cetak sebelum dijadikan default.
+              </p>
+            </div>
+            {#if desktopPrintersAvailable}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={loadingPrinters}
+                onclick={refreshPrintersList}
+                class="self-start sm:self-center shrink-0"
+              >
+                <RefreshCw class="w-3.5 h-3.5" />
+                <span>Deteksi Ulang</span>
+              </Button>
+            {/if}
+          </div>
+
+          {#if desktopPrintersAvailable}
+            <div class="flex flex-col md:flex-row md:items-center gap-2.5">
+              <div class="flex-1 min-w-0">
+                <label for="default-printer-select" class="sr-only">Pilih Printer Default</label>
+                <select
+                  id="default-printer-select"
+                  bind:value={strukPrinterName}
+                  class="w-full h-9 px-3 rounded-md border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-subtle)] text-xs font-medium text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 focus:border-[var(--brand)]"
+                >
+                  <option value="">Default Sistem Windows</option>
+                  {#each desktopPrinters as pr}
+                    <option value={pr.name}>
+                      {pr.displayName || pr.name}{pr.isDefault ? ' (Default Windows)' : ''}
+                    </option>
+                  {/each}
+                  {#if isSavedPrinterMissing}
+                    <option value={strukPrinterName}>{strukPrinterName} (Tidak Terdeteksi)</option>
+                  {/if}
+                </select>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={isTestingPrinter}
+                  onclick={handleTestDefaultPrinter}
+                >
+                  <Printer class="w-3.5 h-3.5" />
+                  <span>Test Print</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  loading={isSavingStruk}
+                  disabled={!isStrukChanged}
+                  onclick={handleSaveStruk}
+                >
+                  <Save class="w-3.5 h-3.5" />
+                  <span>Set Default</span>
+                </Button>
+              </div>
+            </div>
+
+            {#if isSavedPrinterMissing}
+              <p class="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
+                <span>Printer "{strukPrinterName}" tidak ditemukan saat ini. Pastikan kabel USB / driver terpasang atau pilih printer lain.</span>
+              </p>
+            {:else if printerLoadError}
+              <p class="text-[11px] text-rose-500">{printerLoadError}</p>
+            {:else}
+              <p class="text-[11px] text-neutral-500">
+                Aktif: <strong class="text-neutral-800 dark:text-neutral-200">{strukPrinterName || 'Default Sistem Windows'}</strong>
+                • Terdeteksi <strong>{desktopPrinters.length}</strong> printer di komputer ini.
+              </p>
+            {/if}
+          {:else}
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-subtle)]/60">
+              <p class="text-[11px] text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                Pemilihan printer langsung (tanpa dialog) tersedia pada aplikasi <strong>POSTdinus Desktop Windows</strong>. Di browser / mobile, pemilihan printer mengikuti dialog cetak perangkat.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={isTestingPrinter}
+                onclick={handleTestDefaultPrinter}
+                class="shrink-0"
+              >
+                <Printer class="w-3.5 h-3.5" />
+                <span>Test Print</span>
+              </Button>
+            </div>
+          {/if}
+        </div>
       </div>
 
       <!-- Design & Preview Section -->
@@ -1604,6 +1892,110 @@
               ></iframe>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+  {:else if activeTab === 'shortcuts'}
+    <!-- TAB: SHORTCUT KEYBOARD KASIR -->
+    <div class="space-y-5">
+      <div class="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[var(--bg-surface)] p-4 sm:p-6 shadow-2xs space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-4">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0 text-[var(--brand)] mt-0.5">
+              <Keyboard class="w-5 h-5" />
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Pengaturan Tombol Shortcut Kasir</h2>
+              <p class="text-xs text-neutral-500 mt-0.5 leading-relaxed">
+                Ubah pintasan keyboard sesuai kebiasaan kasir. Perubahan langsung disinkronkan ke seluruh layar Kasir yang aktif.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 flex-wrap">
+            <Button type="button" variant="secondary" size="sm" onclick={resetShortcutsToDefault}>
+              <RotateCcw class="w-3.5 h-3.5" />
+              <span>Reset Default</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={isSavingShortcuts}
+              disabled={!isShortcutsChanged || hasShortcutConflicts}
+              onclick={handleSaveShortcuts}
+            >
+              <Save class="w-3.5 h-3.5" />
+              <span>Simpan Shortcut</span>
+            </Button>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg border border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-300 text-[11px] flex items-start gap-2">
+          <Info class="w-4 h-4 shrink-0 mt-0.5" />
+          <p class="leading-relaxed">
+            Tombol navigasi standar tetap aktif dan tidak dapat ditimpa:
+            <strong>Enter</strong> (Konfirmasi / Simpan / Bayar),
+            <strong>Esc</strong> (Batal / Tutup Modal),
+            <strong>← / →</strong> (Pindah Tab), dan
+            <strong>↑ / ↓</strong> (Pilih Item / Antrean Pending).
+            Gunakan tombol <strong>F1–F12</strong>, <strong>Delete</strong>, atau kombinasi <strong>Ctrl / Alt + tombol</strong>.
+          </p>
+        </div>
+
+        {#if shortcutsErrorMessage}
+          <div class="p-3 rounded-md border border-red-500/30 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 text-xs flex items-start gap-2">
+            <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{shortcutsErrorMessage}</span>
+          </div>
+        {/if}
+
+        {#if hasShortcutConflicts}
+          <div class="p-3 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+            <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
+            <span>Ada tombol shortcut yang digunakan lebih dari satu aksi. Perbaiki yang ditandai sebelum menyimpan.</span>
+          </div>
+        {/if}
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {#each SHORTCUT_DEFINITIONS as def (def.key)}
+            {@const currentCombo = shortcuts[def.key]}
+            {@const isCapturing = capturingShortcutKey === def.key}
+            {@const isConflict = Boolean(shortcutConflicts[currentCombo.toLowerCase()])}
+            <div class="p-3.5 rounded-lg border transition-all flex items-center justify-between gap-3 {isConflict ? 'border-amber-500/70 bg-amber-500/5' : isCapturing ? 'border-[var(--brand)] bg-[var(--brand)]/5 ring-2 ring-[var(--brand)]/25' : 'border-neutral-200 dark:border-neutral-800 bg-[var(--bg-subtle)]/40'}">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-semibold text-neutral-900 dark:text-neutral-100">{def.label}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-neutral-200/70 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 font-medium">{def.scope}</span>
+                  {#if isConflict}
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold">Bentrok</span>
+                  {/if}
+                </div>
+                <p class="text-[11px] text-neutral-500 mt-0.5 leading-snug">{def.description}</p>
+                <p class="text-[10px] text-neutral-400 mt-1">Default: <span class="font-mono">{def.defaultCombo}</span></p>
+              </div>
+
+              <div class="flex flex-col items-end gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onclick={() => (capturingShortcutKey = isCapturing ? null : def.key)}
+                  class="min-w-[84px] h-8 px-2.5 rounded-md border text-xs font-mono font-bold transition-all cursor-pointer {isCapturing ? 'border-[var(--brand)] bg-[var(--brand)] text-white animate-pulse' : isConflict ? 'border-amber-500 text-amber-700 dark:text-amber-300 bg-amber-500/10' : 'border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)] text-neutral-900 dark:text-neutral-100 hover:border-[var(--brand)]'}"
+                  title={isCapturing ? 'Tekan kombinasi tombol baru atau Esc untuk batal' : 'Klik untuk mengubah tombol'}
+                >
+                  {isCapturing ? 'Tekan...' : currentCombo}
+                </button>
+                {#if currentCombo !== def.defaultCombo}
+                  <button
+                    type="button"
+                    onclick={() => { shortcuts[def.key] = def.defaultCombo; if (capturingShortcutKey === def.key) capturingShortcutKey = null; }}
+                    class="text-[10px] text-neutral-500 hover:text-[var(--brand)] hover:underline cursor-pointer"
+                  >
+                    Default
+                  </button>
+                {/if}
+              </div>
+            </div>
+          {/each}
         </div>
       </div>
     </div>
@@ -2805,7 +3197,7 @@
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
       <button
         type="button"
-        disabled={isSavingStore || isSavingStruk || isSavingQris || isSavingCd}
+        disabled={isSavingStore || isSavingStruk || isSavingShortcuts || isSavingQris || isSavingCd}
         onclick={handleResetAll}
         class="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-neutral-300 hover:text-white hover:underline transition-colors disabled:opacity-40 cursor-pointer"
       >
@@ -2814,11 +3206,11 @@
 
       <button
         type="button"
-        disabled={isSavingStore || isSavingStruk || isSavingQris || isSavingCd}
+        disabled={isSavingStore || isSavingStruk || isSavingShortcuts || isSavingQris || isSavingCd}
         onclick={handleSaveAll}
         class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white shadow-sm transition-all disabled:opacity-50 cursor-pointer"
       >
-        {#if isSavingStore || isSavingStruk || isSavingQris || isSavingCd}
+        {#if isSavingStore || isSavingStruk || isSavingShortcuts || isSavingQris || isSavingCd}
           <Loader2 class="w-3.5 h-3.5 animate-spin" />
           <span>Menyimpan…</span>
         {:else}

@@ -40,7 +40,7 @@ export default async function(req: Request, token: string) {
             headers: { "Content-Type": "application/json" },
         });
     }
-    const { enabled, content, auto_print, silent_print, compact_mode, paper_width } = body ?? {};
+    const { enabled, content, auto_print, silent_print, compact_mode, paper_width, printer_name } = body ?? {};
     const now = Date.now();
 
     async function upsertReceiptSetting(key: string, value: string, type: string) {
@@ -84,6 +84,9 @@ export default async function(req: Request, token: string) {
     if (paper_width !== undefined) {
         await upsertReceiptSetting("paper_width", paper_width === "80mm" ? "80mm" : "58mm", "string");
     }
+    if (printer_name !== undefined && printer_name !== null) {
+        await upsertReceiptSetting("printer_name", String(printer_name).trim(), "string");
+    }
 
     const enabledBool = enabled !== undefined && enabled !== null
         ? (enabled === true || String(enabled).toLowerCase() === "true")
@@ -99,6 +102,7 @@ export default async function(req: Request, token: string) {
             silent_print: silent_print !== undefined ? (silent_print === true || String(silent_print).toLowerCase() === "true") : undefined,
             compact_mode: compact_mode !== undefined ? (compact_mode === true || String(compact_mode).toLowerCase() === "true") : undefined,
             paper_width: paper_width === "80mm" ? "80mm" : (paper_width === "58mm" ? "58mm" : undefined),
+            printer_name: printer_name !== undefined && printer_name !== null ? String(printer_name).trim() : undefined,
         }
     }));
 

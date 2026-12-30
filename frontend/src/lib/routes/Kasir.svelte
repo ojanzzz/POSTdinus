@@ -8,6 +8,7 @@
   import { auth } from '../stores/auth.svelte';
   import { sse } from '../stores/sse.svelte';
   import { toast } from '../stores/toast.svelte';
+  import { confirmDialog, dialog } from '../stores/dialog.svelte';
   import { isAndroidApk, openCustomerDisplayPopup } from '../utils/platform';
   import { api } from '../api/api';
   import { formatRupiah, formatNumber, formatIDR, parseIDR, formatDateTime } from '../utils/format';
@@ -21,6 +22,7 @@
   import Modal from '../components/ui/Modal.svelte';
   import { triggerCashDrawer, DEFAULT_CASHDRAWER_CONFIG } from '../utils/cashdrawer';
   import { renderReceiptHtml, printReceiptFast, type StoreInfo } from '../utils/receipt';
+  import { DEFAULT_SHORTCUTS, mergeShortcuts, matchesShortcut, isShortcutKeyRegistered, type ShortcutMap } from '../utils/shortcuts';
   import {
     ShoppingBag,
     ScanBarcode,
@@ -105,6 +107,9 @@
   let pendingListModalOpen = $state(false);
   let holdQueueName = $state('');
   let holdNote = $state('');
+  let isHoldingCart = $state(false);
+  let isPendingActionBusy = $state(false);
+  let selectedPendingIdx = $state(0);
 
   // Kasir Shift Sales & Reprint State (No HPP/Profit)
   let shiftReportModalOpen = $state(false);
@@ -232,7 +237,7 @@
                 scaleLiveWeight = w;
                 const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
                 if (target && (target.is_timbangan || ['kg', 'ons', 'gr'].includes((target.satuan || '').toLowerCase()))) {
-                  cart.updateQty(target.id, w);
+                  cart.updateQuantity(target.id, w);
                 }
               }
             }
@@ -380,7 +385,7 @@
       });
       toast.success(`+${res.poin_earned || 0} poin berhasil diklaim untuk ${memberObj.nama}!`);
       claimModalOpen = false;
-      openShiftSalesReport();
+      openShiftReport();
     } catch (e: any) {
       toast.error(e?.message || 'Gagal klaim poin member.');
     } finally {
@@ -506,8 +511,8 @@
   }
 
   function focusSearchInput() {
-    if (sse.status !== 'online') return;
-    if (openShiftModalOpen || closeShiftModalOpen || holdModalOpen || pendingListModalOpen || shiftReportModalOpen || qtyModalOpen || auditModalOpen || discountModalOpen || paymentModalOpen || receiptModalOpen || searchModalOpen) return;
+    if (sse.status !== 'online' || dialog.isOpen) return;
+    if (openShiftModalOpen || closeShiftModalOpen || holdModalOpen || pendingListModalOpen || shiftReportModalOpen || qtyModalOpen || auditModalOpen || discountModalOpen || paymentModalOpen || receiptModalOpen || searchModalOpen || quickMemberModalOpen || claimModalOpen || refundModalOpen) return;
     tick().then(() => {
       searchInputElement?.focus();
       searchInputElement?.select();
@@ -520,7 +525,18 @@
   let strukSilentPrint = $state(true);
   let strukCompactMode = $state(false);
   let strukPaperWidth = $state<'58mm' | '80mm'>('58mm');
+  let strukPrinterName = $state('');
+  let shortcuts = $state<ShortcutMap>({ ...DEFAULT_SHORTCUTS });
   let sseUnsub: (() => void) | null = null;
+
+  async function loadShortcuts() {
+    try {
+      const res = await api.get<Record<string, string>>('/api/settings/shortcuts');
+      if (res && typeof res === 'object') {
+        shortcuts = mergeShortcuts(res);
+      }
+    } catch {}
+  }
 
   async function checkReceiptSetting() {
     try {
@@ -532,6 +548,7 @@
         silent_print?: boolean | string | null;
         compact_mode?: boolean | string | null;
         paper_width?: string | null;
+        printer_name?: string | null;
       }>('/api/settings/struk');
       if (res && res.enabled !== undefined && res.enabled !== null) {
         isReceiptEnabled = String(res.enabled).toLowerCase() === 'true' || res.enabled === true;
@@ -547,6 +564,9 @@
       }
       if (res?.paper_width === '80mm' || res?.paper_width === '58mm') {
         strukPaperWidth = res.paper_width;
+      }
+      if (typeof res?.printer_name === 'string') {
+        strukPrinterName = res.printer_name;
       }
       const val = res?.store_struk ?? res?.content;
       if (val && val.trim()) {
@@ -572,12 +592,16 @@
     try {
       const res = await api.get<any[]>('/api/pending_transaksi');
       pendingList = Array.isArray(res) ? res : [];
+      if (selectedPendingIdx >= pendingList.length) {
+        selectedPendingIdx = Math.max(0, pendingList.length - 1);
+      }
     } catch {}
   }
 
   onMount(() => {
     focusSearchInput();
     checkReceiptSetting();
+    loadShortcuts();
     auth.fetchPublicInfo();
     loadShiftStatus();
     loadPendingTransaksi();
@@ -604,12 +628,21 @@
         if (event.data.paper_width === '80mm' || event.data.paper_width === '58mm') {
           strukPaperWidth = event.data.paper_width;
         }
+        if (typeof event.data.printer_name === 'string') {
+          strukPrinterName = event.data.printer_name;
+        }
         if (event.data.content) {
           strukTemplate = event.data.content;
         }
       }
+      if (event?.code === 'UPDATE_SHORTCUTS_SETTING' && event?.data) {
+        shortcuts = mergeShortcuts(event.data);
+      }
       if (event?.code === 'UPDATE_SUPERVISOR_SETTINGS') {
         auth.fetchPublicInfo();
+      }
+      if (event?.code === 'UPDATE_PENDING_TRANSAKSI' || event?.code === 'OK') {
+        loadPendingTransaksi();
       }
     });
   });
@@ -797,9 +830,15 @@
   }
 
   // Pending / Hold Handlers
+  function openPendingListModal() {
+    selectedPendingIdx = 0;
+    pendingListModalOpen = true;
+    loadPendingTransaksi();
+  }
+
   function openHoldModal() {
     if (cart.items.length === 0) {
-      toast.warning('Keranjang masih kosong, tidak ada transaksi untuk ditunda.');
+      openPendingListModal();
       return;
     }
     holdQueueName = `Antrean #${pendingList.length + 1}`;
@@ -808,50 +847,135 @@
   }
 
   async function confirmHoldCart() {
+    if (isHoldingCart) return;
+    if (sse.status !== 'online') {
+      toast.warning('Server sedang terputus (SSE offline).');
+      return;
+    }
+    if (cart.items.length === 0) {
+      holdModalOpen = false;
+      return;
+    }
+    isHoldingCart = true;
     try {
       await api.post('/api/pending_transaksi', {
-        nama_antrean: holdQueueName.trim() || 'Pelanggan Antre',
+        nama_antrean: holdQueueName.trim() || `Antrean #${pendingList.length + 1}`,
         catatan: holdNote.trim(),
         items: cart.items,
         total_amount: cart.totalAmount
       });
       cart.clear();
+      selectedItemId = null;
       holdModalOpen = false;
       await loadPendingTransaksi();
       toast.success('Transaksi berhasil diparkir sementara.');
       focusSearchInput();
     } catch (e: any) {
       toast.error(e?.message || 'Gagal memarkir transaksi');
+    } finally {
+      isHoldingCart = false;
     }
   }
 
   async function resumePendingCart(pending: any) {
+    if (!pending || isPendingActionBusy) return;
+    if (sse.status !== 'online') {
+      toast.warning('Server sedang terputus (SSE offline).');
+      return;
+    }
+
+    let items: CartItem[];
     try {
-      const items = JSON.parse(pending.items_json) as CartItem[];
-      cart.loadParkedItems(items);
-      await fetch('/api/pending_transaksi', {
-        method: 'DELETE',
-        headers: { token: localStorage.getItem('token') || '', 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ id: String(pending.id) })
+      const parsed = JSON.parse(pending.items_json);
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        toast.error('Data transaksi pending tidak valid atau kosong.');
+        return;
+      }
+      items = parsed as CartItem[];
+    } catch {
+      toast.error('Gagal membaca item transaksi pending.');
+      return;
+    }
+
+    if (cart.items.length > 0) {
+      const ok = await confirmDialog({
+        title: 'Ganti Isi Keranjang?',
+        message: `Keranjang saat ini masih berisi ${cart.items.length} jenis barang. Ganti dengan antrean "${pending.nama_antrean}"?`,
+        confirmText: 'Ganti Keranjang',
+        cancelText: 'Batal',
+        variant: 'warning',
       });
+      if (!ok) return;
+    }
+
+    isPendingActionBusy = true;
+    try {
+      await api.delete('/api/pending_transaksi', new URLSearchParams({ id: String(pending.id) }));
+      cart.loadParkedItems(items);
+      selectedItemId = items[items.length - 1]?.id ?? null;
+      currentPage = 1;
       pendingListModalOpen = false;
       await loadPendingTransaksi();
       toast.success(`Transaksi "${pending.nama_antrean}" dilanjutkan.`);
       focusSearchInput();
-    } catch {
-      toast.error('Gagal melanjutkan transaksi pending.');
+    } catch (e: any) {
+      await loadPendingTransaksi();
+      if (e?.status === 404) {
+        toast.warning('Transaksi pending sudah dilanjutkan atau dihapus di perangkat lain.');
+      } else {
+        toast.error(e?.message || 'Gagal melanjutkan transaksi pending.');
+      }
+    } finally {
+      isPendingActionBusy = false;
     }
   }
 
   async function deletePendingCart(id: number) {
+    if (isPendingActionBusy) return;
+    const target = pendingList.find((p) => p.id === id);
+    const ok = await confirmDialog({
+      title: 'Hapus Transaksi Pending?',
+      message: `Antrean "${target?.nama_antrean || '#' + id}" akan dihapus permanen.`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    isPendingActionBusy = true;
     try {
-      await fetch('/api/pending_transaksi', {
-        method: 'DELETE',
-        headers: { token: localStorage.getItem('token') || '', 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ id: String(id) })
-      });
+      await api.delete('/api/pending_transaksi', new URLSearchParams({ id: String(id) }));
       await loadPendingTransaksi();
-    } catch {}
+      toast.info('Transaksi pending dihapus.');
+    } catch (e: any) {
+      await loadPendingTransaksi();
+      if (e?.status === 404) {
+        toast.warning('Transaksi pending sudah tidak ada.');
+      } else {
+        toast.error(e?.message || 'Gagal menghapus transaksi pending.');
+      }
+    } finally {
+      isPendingActionBusy = false;
+    }
+  }
+
+  function handlePendingModalKeydown(e: KeyboardEvent) {
+    if (!pendingListModalOpen || dialog.isOpen) return;
+    if (pendingList.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      selectedPendingIdx = Math.min(pendingList.length - 1, selectedPendingIdx + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      selectedPendingIdx = Math.max(0, selectedPendingIdx - 1);
+    } else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'BUTTON' || target.tagName === 'A' || target.closest('button'))) return;
+      e.preventDefault();
+      const item = pendingList[selectedPendingIdx];
+      if (item) resumePendingCart(item);
+    }
   }
 
   // Qty Edit Modal (F2)
@@ -1072,7 +1196,11 @@
           paper_width: strukPaperWidth,
         });
         focusSearchInput();
-        const ok = await printReceiptFast(html, { silentPrint: strukSilentPrint, paperWidth: strukPaperWidth });
+        const ok = await printReceiptFast(html, {
+          silentPrint: strukSilentPrint,
+          paperWidth: strukPaperWidth,
+          printerName: strukPrinterName,
+        });
         if (ok) toast.success('Struk otomatis dicetak!');
         else toast.error('Gagal mencetak struk otomatis. Periksa printer Anda.');
         return;
@@ -1101,16 +1229,25 @@
   }
 
   function handleGlobalKeydown(e: KeyboardEvent) {
-    if (sse.status !== 'online') return;
+    if (dialog.isOpen) return;
 
-    const anyModalOpen = searchModalOpen || paymentModalOpen || receiptModalOpen || openShiftModalOpen || closeShiftModalOpen || holdModalOpen || pendingListModalOpen || shiftReportModalOpen || qtyModalOpen || auditModalOpen || discountModalOpen;
+    const anyModalOpen = searchModalOpen || paymentModalOpen || receiptModalOpen || openShiftModalOpen || closeShiftModalOpen || holdModalOpen || pendingListModalOpen || shiftReportModalOpen || qtyModalOpen || auditModalOpen || discountModalOpen || quickMemberModalOpen || claimModalOpen || refundModalOpen;
     if (anyModalOpen) return;
+
+    const isRegisteredShortcut = isShortcutKeyRegistered(e, shortcuts);
+    if (sse.status !== 'online') {
+      if (isRegisteredShortcut) {
+        e.preventDefault();
+        toast.warning('Server sedang terputus (SSE offline).');
+      }
+      return;
+    }
 
     // Hardware Barcode Scanner Wedge
     if (!e.ctrlKey && !e.altKey && !e.metaKey) {
       const activeEl = document.activeElement;
       const isSearchInput = activeEl === searchInputElement;
-      const isOtherInput = !isSearchInput && activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
+      const isOtherInput = !isSearchInput && activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || (activeEl as HTMLElement).isContentEditable);
 
       if (!isOtherInput) {
         const now = Date.now();
@@ -1135,54 +1272,80 @@
       }
     }
 
-    // Fast Checkout Keyboard Shortcuts
-    if (e.altKey && e.key.toLowerCase() === 'm') {
+    // Fast Checkout Keyboard Shortcuts (Dynamic / Configurable by Admin)
+    const activeEl = document.activeElement as HTMLElement | null;
+    const isTypingInField = Boolean(
+      activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable)
+    );
+    const hasFieldText = Boolean(isTypingInField && ((activeEl as HTMLInputElement).value?.length ?? 0) > 0);
+
+    if (matchesShortcut(e, shortcuts.member_search)) {
       e.preventDefault();
-      memberSearchInputEl?.focus();
-    } else if (e.key === 'F1') {
+      if (memberSearchInputEl) {
+        memberSearchInputEl.focus();
+        memberSearchInputEl.select();
+      } else if (selectedMember) {
+        toast.info(`Member aktif: ${selectedMember.nama} (${selectedMember.poin} pts)`);
+      }
+    } else if (matchesShortcut(e, shortcuts.pending_list)) {
+      e.preventDefault();
+      openPendingListModal();
+    } else if (matchesShortcut(e, shortcuts.search)) {
       e.preventDefault();
       focusSearchInput();
-    } else if (e.key === 'F2') {
+    } else if (matchesShortcut(e, shortcuts.edit_qty)) {
       e.preventDefault();
       const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
       if (target) openQtyEdit(target);
-    } else if (e.key === 'Delete' || e.key === 'F4') {
-      const activeEl = document.activeElement;
-      const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && (activeEl as HTMLInputElement).value.length > 0;
-      if (e.key === 'F4' || !isTyping) {
-        e.preventDefault();
-        const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
-        if (target) requestRemoveItem(target);
-      }
-    } else if (e.key === 'F6') {
+      else toast.info('Keranjang masih kosong.');
+    } else if (matchesShortcut(e, shortcuts.remove_item)) {
       e.preventDefault();
-      openHoldModal();
-    } else if (e.key === 'F7') {
+      const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
+      if (target) requestRemoveItem(target);
+      else toast.info('Keranjang masih kosong.');
+    } else if (e.key === 'Delete' && !hasFieldText) {
+      const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
+      if (target) {
+        e.preventDefault();
+        requestRemoveItem(target);
+      }
+    } else if (matchesShortcut(e, shortcuts.hold_pending)) {
+      e.preventDefault();
+      if (cart.items.length > 0) {
+        openHoldModal();
+      } else {
+        openPendingListModal();
+      }
+    } else if (matchesShortcut(e, shortcuts.cash_drawer)) {
       e.preventDefault();
       handleManualCashDrawer();
-    } else if (e.key === 'F8' || e.key === 'F9') {
+    } else if (matchesShortcut(e, shortcuts.pay) || matchesShortcut(e, shortcuts.pay_alt)) {
       e.preventDefault();
       openPayment();
     } else if (e.key === ' ') {
-      const activeEl = document.activeElement;
-      if (!activeEl || (activeEl.tagName !== 'INPUT' && activeEl.tagName !== 'TEXTAREA' && activeEl.tagName !== 'BUTTON')) {
+      if (!activeEl || (activeEl.tagName !== 'INPUT' && activeEl.tagName !== 'TEXTAREA' && activeEl.tagName !== 'SELECT' && activeEl.tagName !== 'BUTTON' && activeEl.tagName !== 'A' && !activeEl.isContentEditable && !activeEl.closest('[role="button"]'))) {
         e.preventDefault();
         openPayment();
       }
+    } else if (e.key === 'Escape') {
+      if (memberResults.length > 0 || memberSearchedOnce) {
+        memberResults = [];
+        memberSearchedOnce = false;
+      }
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      if (cart.items.length > 0) {
+      if (!isTypingInField && cart.items.length > 0) {
+        e.preventDefault();
         const idx = cart.items.findIndex((i) => i.id === selectedItemId);
-        if (e.key === 'ArrowDown') {
-          selectedItemId = cart.items[Math.min(cart.items.length - 1, idx + 1)].id;
-        } else {
-          selectedItemId = cart.items[Math.max(0, idx <= 0 ? 0 : idx - 1)].id;
-        }
+        const nextIdx = e.key === 'ArrowDown'
+          ? Math.min(cart.items.length - 1, idx + 1)
+          : Math.max(0, idx <= 0 ? 0 : idx - 1);
+        jumpToItem(cart.items[nextIdx].id);
       }
     }
   }
 </script>
 
-<svelte:window onkeydown={handleGlobalKeydown} />
+<svelte:window onkeydown={(e) => { handlePendingModalKeydown(e); handleGlobalKeydown(e); }} />
 
 <div class="space-y-4">
   <!-- Header & Shift / Pending Controls -->
@@ -1224,7 +1387,8 @@
       <!-- Antrean Pending -->
       <button
         type="button"
-        onclick={() => { loadPendingTransaksi(); pendingListModalOpen = true; }}
+        onclick={openPendingListModal}
+        title={`Daftar Transaksi Pending (${shortcuts.hold_pending} saat keranjang kosong / ${shortcuts.pending_list})`}
         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)] transition-all cursor-pointer"
       >
         <PlayCircle class="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
@@ -1247,10 +1411,10 @@
           type="button"
           onclick={handleManualCashDrawer}
           class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)] transition-all cursor-pointer"
-          title="Buka Laci Kasir (F7)"
+          title={`Buka Laci Kasir (${shortcuts.cash_drawer})`}
         >
           <Coins class="w-3.5 h-3.5 text-amber-500" />
-          <span>F7 Laci</span>
+          <span>{shortcuts.cash_drawer} Laci</span>
         </button>
       {/if}
 
@@ -1293,11 +1457,16 @@
   <!-- Compact Keyboard Shortcut Bar -->
   <div class="hidden sm:flex flex-wrap items-center gap-2 px-3 py-2 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/40 text-[11px] text-[var(--md-sys-color-on-surface-variant)] select-none">
     <span class="font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1"><Keyboard class="w-3.5 h-3.5" /> Pintasan:</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">F1</kbd> Cari</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">F2</kbd> Ubah Qty</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">Del/F4</kbd> Hapus</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">F6</kbd> Pending</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">F8/F9</kbd> Bayar</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.search}</kbd> Cari</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.edit_qty}</kbd> Ubah Qty</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">Del/{shortcuts.remove_item}</kbd> Hapus</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.hold_pending}</kbd> {cart.items.length > 0 ? 'Hold' : 'Pending'}</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.pending_list}</kbd> Antrean</span>
+    {#if auth.publicInfo?.cashdrawer?.enabled}
+      <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.cash_drawer}</kbd> Laci</span>
+    {/if}
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.pay_alt}/{shortcuts.pay}</kbd> Bayar</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{shortcuts.member_search}</kbd> Member</span>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1333,25 +1502,29 @@
               if (showLiveSuggest && liveSuggestions.length > 0) {
                 if (e.key === 'ArrowDown') {
                   e.preventDefault();
+                  e.stopPropagation();
                   suggestActiveIdx = Math.min(liveSuggestions.length - 1, suggestActiveIdx + 1);
                   return;
                 } else if (e.key === 'ArrowUp') {
                   e.preventDefault();
+                  e.stopPropagation();
                   suggestActiveIdx = Math.max(0, suggestActiveIdx - 1);
                   return;
                 } else if (e.key === 'Escape') {
                   e.preventDefault();
+                  e.stopPropagation();
                   showLiveSuggest = false;
                   return;
                 } else if (e.key === 'Enter' && suggestActiveIdx >= 0 && !/^\d{6,}$/.test(searchQuery.trim())) {
                   e.preventDefault();
+                  e.stopPropagation();
                   pickLiveSuggestion(liveSuggestions[suggestActiveIdx]);
                   return;
                 }
               }
               handleSearchKeydown(e);
             }}
-            placeholder="Scan barcode atau ketik nama produk… (F1 / Enter)"
+            placeholder={`Scan barcode atau ketik nama produk… (${shortcuts.search} / Enter)`}
             aria-label="Scan barcode atau ketik nama produk"
             class="w-full h-12 pl-12 pr-28 rounded-full border text-xs sm:text-sm font-medium transition-all duration-150
               border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] shadow-2xs focus:border-[var(--md-sys-color-primary)] focus:bg-[var(--md-sys-color-surface)] focus:ring-2 focus:ring-[var(--md-sys-color-primary)]/20 focus:outline-none {isScanningActive ? 'border-emerald-500 ring-2 ring-emerald-500/30' : ''}"
@@ -1403,7 +1576,7 @@
             </div>
             <h3 class="text-sm font-bold text-[var(--md-sys-color-on-surface)]">Keranjang Belanja Kosong</h3>
             <p class="text-xs text-[var(--md-sys-color-on-surface-variant)] max-w-sm mt-1">
-              Scan barcode produk, ketik nama barang di atas, atau tekan <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container)] font-mono">F1</kbd>.
+              Scan barcode produk, ketik nama barang di atas, atau tekan <kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container)] font-mono">{shortcuts.search}</kbd>.
             </p>
           </div>
         {:else}
@@ -1479,7 +1652,7 @@
                           type="button"
                           onclick={(e) => { e.stopPropagation(); openQtyEdit(item); }}
                           class="min-w-[3.2rem] px-2 py-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] hover:bg-[var(--md-sys-color-primary-container)]/50 text-xs font-bold tabular-nums text-center cursor-pointer"
-                          title="Klik atau tekan F2 untuk ubah qty / timbangan"
+                          title={`Klik atau tekan ${shortcuts.edit_qty} untuk ubah qty / timbangan`}
                         >
                           {formatNumber(item.jumlah_barang)} {item.satuan !== 'pcs' ? item.satuan : ''}
                         </button>
@@ -1503,7 +1676,7 @@
                         type="button"
                         onclick={(e) => { e.stopPropagation(); requestRemoveItem(item); }}
                         class="p-1.5 rounded-full text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                        title="Hapus Item (Del / F4)"
+                        title={`Hapus Item (Del / ${shortcuts.remove_item})`}
                       >
                         <Trash2 class="w-4 h-4" />
                       </button>
@@ -1556,7 +1729,7 @@
                 bind:value={memberSearchQuery}
                 oninput={(e) => onMemberInput((e.currentTarget as HTMLInputElement).value)}
                 onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); searchMember(); } }}
-                placeholder="Cari Member (Alt+M) / No. HP..."
+                placeholder={`Cari Member (${shortcuts.member_search}) / No. HP...`}
                 class="flex-1 h-8 px-3 rounded-full border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface)] text-[11px]"
               />
               <button type="button" onclick={searchMember} class="px-2.5 h-8 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[11px] font-bold cursor-pointer">Cari</button>
@@ -1618,20 +1791,33 @@
             class="w-full rounded-full font-bold shadow-sm"
           >
             <CreditCard class="w-4 h-4" />
-            <span>Bayar Sekarang (F9 / Space)</span>
+            <span>Bayar Sekarang ({shortcuts.pay} / Space)</span>
           </Button>
 
           <div class="grid grid-cols-2 gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={cart.items.length === 0}
-              onclick={openHoldModal}
-              class="rounded-full"
-            >
-              <PauseCircle class="w-3.5 h-3.5" />
-              <span>Hold (F6)</span>
-            </Button>
+            {#if cart.items.length > 0}
+              <Button
+                variant="secondary"
+                size="sm"
+                onclick={openHoldModal}
+                class="rounded-full"
+                title={`Parkir transaksi saat ini (${shortcuts.hold_pending})`}
+              >
+                <PauseCircle class="w-3.5 h-3.5" />
+                <span>Hold ({shortcuts.hold_pending})</span>
+              </Button>
+            {:else}
+              <Button
+                variant="secondary"
+                size="sm"
+                onclick={openPendingListModal}
+                class="rounded-full {pendingList.length > 0 ? 'border-[var(--md-sys-color-primary)]/60 text-[var(--md-sys-color-primary)]' : ''}"
+                title={`Lihat daftar transaksi pending (${shortcuts.hold_pending} / ${shortcuts.pending_list})`}
+              >
+                <PlayCircle class="w-3.5 h-3.5" />
+                <span>Pending ({pendingList.length}) ({shortcuts.hold_pending})</span>
+              </Button>
+            {/if}
 
             <Button
               variant="secondary"
@@ -1663,6 +1849,7 @@
   bind:open={paymentModalOpen}
   shiftId={activeShift?.id ?? null}
   member={selectedMember}
+  {shortcuts}
   onsuccess={(r, p) => { selectedMember = null; handlePaymentSuccess(r, p); }}
   onclose={focusSearchInput}
 />
@@ -1783,7 +1970,7 @@
 </Modal>
 
 <!-- HOLD / PARKIR TRANSAKSI MODAL -->
-<Modal bind:open={holdModalOpen} title="Parkir / Pending Transaksi (F6)" size="sm" onclose={focusSearchInput}>
+<Modal bind:open={holdModalOpen} title={`Parkir / Pending Transaksi (${shortcuts.hold_pending})`} size="sm" onclose={focusSearchInput}>
   <div class="space-y-3">
     <div>
       <label for="hold-name" class="block text-xs font-bold mb-1">Nama / Kode Antrean</label>
@@ -1791,6 +1978,7 @@
         id="hold-name"
         type="text"
         bind:value={holdQueueName}
+        onfocus={(e) => (e.currentTarget as HTMLInputElement).select()}
         placeholder="Misal: Ibu Baju Biru / Antrean #1"
         class="w-full h-10 px-3.5 rounded-xl border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-high)] text-xs"
       />
@@ -1808,41 +1996,53 @@
   </div>
   {#snippet footer()}
     <Button variant="secondary" size="sm" onclick={() => holdModalOpen = false}>Batal</Button>
-    <Button variant="primary" size="sm" onclick={confirmHoldCart}>Simpan Antrean</Button>
+    <Button variant="primary" size="sm" loading={isHoldingCart} onclick={confirmHoldCart}>Simpan Antrean</Button>
   {/snippet}
 </Modal>
 
 <!-- DAFTAR PENDING TRANSAKSI MODAL -->
-<Modal bind:open={pendingListModalOpen} title="Daftar Transaksi Pending (Parkir)" size="md" onclose={focusSearchInput}>
+<Modal bind:open={pendingListModalOpen} title={`Daftar Transaksi Pending (${pendingList.length})`} size="md" enterConfirm={false} onclose={focusSearchInput}>
   <div class="space-y-2.5 max-h-[60vh] overflow-y-auto">
     {#if pendingList.length === 0}
       <p class="text-xs text-center py-8 text-[var(--md-sys-color-on-surface-variant)]">Tidak ada transaksi yang sedang diparkir.</p>
     {:else}
-      {#each pendingList as p}
-        <div class="p-3.5 rounded-2xl border border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container)] flex items-center justify-between gap-3">
-          <div>
-            <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)]">{p.nama_antrean}</p>
+      {#each pendingList as p, idx (p.id)}
+        {@const isHighlighted = idx === selectedPendingIdx}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          onclick={() => (selectedPendingIdx = idx)}
+          class="p-3.5 rounded-2xl border transition-colors flex items-center justify-between gap-3 {isHighlighted ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/20' : 'border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container)]'}"
+        >
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)] truncate">{p.nama_antrean}</p>
             {#if p.catatan}
-              <p class="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">{p.catatan}</p>
+              <p class="text-[11px] text-[var(--md-sys-color-on-surface-variant)] truncate">{p.catatan}</p>
             {/if}
             <p class="text-[11px] font-semibold text-[var(--md-sys-color-primary)] mt-1 tabular-nums">
               {formatRupiah(p.total_amount)} • {formatDateTime(p.created_ms)}
             </p>
           </div>
-          <div class="flex items-center gap-1.5">
-            <Button variant="primary" size="sm" onclick={() => resumePendingCart(p)}>Lanjutkan</Button>
-            <button type="button" onclick={() => deletePendingCart(p.id)} class="p-2 rounded-full text-rose-500 hover:bg-rose-500/10 cursor-pointer">
+          <div class="flex items-center gap-1.5 shrink-0">
+            <Button variant="primary" size="sm" disabled={isPendingActionBusy} onclick={() => resumePendingCart(p)}>Lanjutkan</Button>
+            <button type="button" disabled={isPendingActionBusy} onclick={() => deletePendingCart(p.id)} class="p-2 rounded-full text-rose-500 hover:bg-rose-500/10 cursor-pointer disabled:opacity-40" title="Hapus antrean pending">
               <Trash2 class="w-4 h-4" />
             </button>
           </div>
         </div>
       {/each}
+      <p class="text-[10px] text-center text-[var(--md-sys-color-on-surface-variant)] pt-1">
+        Gunakan <kbd class="px-1 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono">↑/↓</kbd> pilih • <kbd class="px-1 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono">Enter</kbd> lanjutkan • <kbd class="px-1 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono">Esc</kbd> tutup
+      </p>
     {/if}
   </div>
+  {#snippet footer()}
+    <Button variant="secondary" size="sm" onclick={() => (pendingListModalOpen = false)}>Tutup (Esc)</Button>
+  {/snippet}
 </Modal>
 
 <!-- UBAH QTY MODAL (F2 - Supports Decimal) -->
-<Modal bind:open={qtyModalOpen} title="Ubah Jumlah / Berat (F2)" size="sm" onclose={focusSearchInput}>
+<Modal bind:open={qtyModalOpen} title={`Ubah Jumlah / Berat (${shortcuts.edit_qty})`} size="sm" onclose={focusSearchInput}>
   {#if qtyTargetItem}
     <div class="space-y-3">
       <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)]">{qtyTargetItem.nama_barang}</p>
@@ -1855,6 +2055,7 @@
         step={qtyTargetItem.is_timbangan ? '0.001' : '1'}
         min="0.001"
         bind:value={qtyInputVal}
+        onfocus={(e) => (e.currentTarget as HTMLInputElement).select()}
         onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitQtyEdit(); } }}
         class="w-full h-11 px-4 rounded-xl border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-high)] text-base font-bold tabular-nums"
       />
@@ -1890,7 +2091,7 @@
 </Modal>
 
 <!-- AUDIT ALASAN & OTORISASI PIN SUPERVISOR MODAL -->
-<Modal bind:open={auditModalOpen} title="Konfirmasi & Audit Aksi Kasir" size="sm" onclose={focusSearchInput}>
+<Modal bind:open={auditModalOpen} title="Konfirmasi & Audit Aksi Kasir" size="sm" autoFocusFirstInput={needsSupervisorPin} onclose={focusSearchInput}>
   <div class="space-y-3.5">
     <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300">
       {#if auditActionType === 'hapus_item' && auditTargetItem}
@@ -1936,6 +2137,7 @@
         <input
           id="sup-pin"
           type="password"
+          autofocus
           bind:value={supervisorPinInput}
           placeholder="Masukkan PIN Supervisor"
           class="w-full h-10 px-3.5 rounded-xl border border-rose-400/60 bg-[var(--md-sys-color-surface-container-high)] text-sm font-mono tracking-widest"

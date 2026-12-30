@@ -725,14 +725,103 @@ export function autoResizeReceiptIframe(iframe: HTMLIFrameElement | null, minHei
 }
 
 /**
- * Fast receipt printing: uses Electron silent thermal print when available,
- * otherwise falls back to a fast hidden iframe print without artificial delays.
+ * Helpers for listing desktop printers and generating thermal test prints.
  */
-export async function printReceiptFast(
+export interface DesktopPrinterInfo {
+  name: string;
+  displayName: string;
+  description?: string;
+  isDefault?: boolean;
+  status?: number;
+}
+
+export async function listDesktopPrinters(): Promise<{
+  available: boolean;
+  printers: DesktopPrinterInfo[];
+  error?: string;
+}> {
+  if (typeof window === 'undefined') return { available: false, printers: [] };
+  const desktopBridge = (window as any).postdinusDesktop;
+  if (!desktopBridge || typeof desktopBridge.listPrinters !== 'function') {
+    return { available: false, printers: [] };
+  }
+  try {
+    const res = await desktopBridge.listPrinters();
+    if (res?.ok && Array.isArray(res.printers)) {
+      return { available: true, printers: res.printers };
+    }
+    return { available: true, printers: [], error: res?.error || 'Gagal membaca daftar printer.' };
+  } catch (err: any) {
+    return { available: true, printers: [], error: err?.message || String(err) };
+  }
+}
+
+export function buildTestPrintHtml(
+  storeInfo?: StoreInfo | null,
+  options?: { paperWidth?: '58mm' | '80mm'; compactMode?: boolean; printerLabel?: string }
+): string {
+  const paperWidth = options?.paperWidth === '80mm' ? '80mm' : '58mm';
+  const compact = Boolean(options?.compactMode);
+  const storeName = escapeHtml(storeInfo?.name?.trim() || 'POSTdinus POS');
+  const printerLabel = escapeHtml(options?.printerLabel?.trim() || 'Default Sistem');
+  const nowStr = escapeHtml(formatDateTime(Date.now()));
+  const ruler = paperWidth === '80mm'
+    ? '123456789012345678901234567890123456789012345678'
+    : '12345678901234567890123456789012';
+
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @page { margin: 0; size: ${paperWidth} auto; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #ffffff;
+      color: #000000;
+      font-family: 'Courier New', ui-monospace, monospace;
+      padding: ${compact ? '1.5mm' : '3mm'};
+      font-size: ${compact ? '9.5px' : '11px'};
+      line-height: 1.3;
+    }
+    .receipt { width: 100%; max-width: ${paperWidth}; margin: 0 auto; }
+    .c { text-align: center; }
+    .b { font-weight: bold; }
+    .line { border-top: 1px dashed #000; margin: 4px 0; }
+    .row { display: flex; justify-content: space-between; gap: 6px; font-size: ${compact ? '9px' : '10px'}; }
+    .ruler { font-size: 9px; letter-spacing: 0; overflow: hidden; white-space: nowrap; text-align: center; margin: 3px 0; }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    <div class="c b" style="font-size: ${compact ? '12px' : '14px'};">UJI CETAK PRINTER</div>
+    <div class="c b">${storeName}</div>
+    <div class="line"></div>
+    <div class="row"><span>Waktu</span><span>${nowStr}</span></div>
+    <div class="row"><span>Kertas</span><span>${paperWidth} ${compact ? '(Compact)' : '(Standar)'}</span></div>
+    <div class="row"><span>Printer</span><span>${printerLabel}</span></div>
+    <div class="line"></div>
+    <div class="c" style="font-size: 9px;">Uji Batas Lebar Kertas:</div>
+    <div class="ruler">${ruler}</div>
+    <div class="line"></div>
+    <div class="c b" style="margin-top: 4px;">OK - PRINTER SIAP DIGUNAKAN</div>
+    <div class="c" style="font-size: 9px; margin-top: 2px;">POSTdinus • Tdinus.com</div>
+  </div>
+</body>
+</html>`;
+  return sanitizeReceiptHtml(html);
+}
+
+/**
+ * Fast receipt printing returning detailed outcome (used by Settings Test Print & Print helper).
+ */
+export async function printReceiptDetailed(
   html: string,
-  options?: { silentPrint?: boolean; paperWidth?: '58mm' | '80mm' }
-): Promise<boolean> {
-  if (typeof window === 'undefined' || !html) return false;
+  options?: { silentPrint?: boolean; paperWidth?: '58mm' | '80mm'; printerName?: string; strictPrinter?: boolean }
+): Promise<{ ok: boolean; error?: string; via: 'desktop' | 'browser'; printerUsed?: string }> {
+  if (typeof window === 'undefined' || !html) {
+    return { ok: false, error: 'Konten struk kosong.', via: 'browser' };
+  }
 
   const desktopBridge = (window as any).postdinusDesktop;
   if (desktopBridge && typeof desktopBridge.silentPrint === 'function') {
@@ -740,15 +829,25 @@ export async function printReceiptFast(
       const res = await desktopBridge.silentPrint(html, {
         silent: options?.silentPrint ?? true,
         paperWidth: options?.paperWidth === '80mm' ? '80mm' : '58mm',
+        printerName: options?.printerName?.trim() || '',
+        strictPrinter: Boolean(options?.strictPrinter),
       });
-      if (res?.ok) return true;
+      if (res?.ok) {
+        return { ok: true, via: 'desktop', printerUsed: res.printerUsed };
+      }
+      if (options?.strictPrinter) {
+        return { ok: false, error: res?.error || 'Gagal mencetak ke printer terpilih.', via: 'desktop' };
+      }
       console.warn('[POSTdinus] Desktop silentPrint returned error, falling back to browser print:', res?.error);
-    } catch (err) {
+    } catch (err: any) {
+      if (options?.strictPrinter) {
+        return { ok: false, error: err?.message || String(err), via: 'desktop' };
+      }
       console.warn('[POSTdinus] Desktop silentPrint failed, falling back to browser print:', err);
     }
   }
 
-  return new Promise<boolean>((resolve) => {
+  const ok = await new Promise<boolean>((resolve) => {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
@@ -803,4 +902,18 @@ export async function printReceiptFast(
       setTimeout(trigger, 350);
     }
   });
+
+  return { ok, via: 'browser' };
+}
+
+/**
+ * Fast receipt printing: uses Electron silent thermal print when available,
+ * otherwise falls back to a fast hidden iframe print without artificial delays.
+ */
+export async function printReceiptFast(
+  html: string,
+  options?: { silentPrint?: boolean; paperWidth?: '58mm' | '80mm'; printerName?: string; strictPrinter?: boolean }
+): Promise<boolean> {
+  const res = await printReceiptDetailed(html, options);
+  return res.ok;
 }

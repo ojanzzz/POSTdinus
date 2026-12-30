@@ -5,12 +5,14 @@
   import { cart, type CartItem } from '../../stores/cart.svelte';
   import { auth } from '../../stores/auth.svelte';
   import { sse } from '../../stores/sse.svelte';
+  import { dialog } from '../../stores/dialog.svelte';
   import { toast } from '../../stores/toast.svelte';
   import { api } from '../../api/api';
   import { formatRupiah, formatIDR, parseIDR } from '../../utils/format';
   import { convertToDynamicQRIS, generateQRCodeDataUrl, extractMerchantName } from '../../utils/qris';
   import { triggerCashDrawer, shouldOpenCashDrawer } from '../../utils/cashdrawer';
   import { cycleTabByArrow } from '../../utils/tabs';
+  import { DEFAULT_SHORTCUTS, matchesShortcut, type ShortcutMap } from '../../utils/shortcuts';
   import {
     CheckCircle2,
     AlertCircle,
@@ -49,11 +51,12 @@
     open?: boolean;
     shiftId?: number | null;
     member?: any | null;
+    shortcuts?: ShortcutMap;
     onsuccess?: (receiptData: ReceiptData, shouldPrint: boolean) => void;
     onclose?: () => void;
   }
 
-  let { open = $bindable(false), shiftId = null, member = null, onsuccess, onclose }: Props = $props();
+  let { open = $bindable(false), shiftId = null, member = null, shortcuts = DEFAULT_SHORTCUTS, onsuccess, onclose }: Props = $props();
 
   function handleModalClose() {
     open = false;
@@ -417,7 +420,7 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (!open) return;
+    if (!open || dialog.isOpen) return;
     if (sse.status !== 'online') return;
 
     const availableTabs: Array<'cash' | 'qris' | 'card' | 'split'> = isQrisAvailable
@@ -427,15 +430,15 @@
       return;
     }
 
-    if (e.key === 'F10') {
+    if (matchesShortcut(e, shortcuts.toggle_receipt)) {
       e.preventDefault();
       cetakNota = !cetakNota;
       return;
     }
 
-    if (e.key === 'Enter') {
-      const target = e.target as HTMLElement;
-      if (target && target.tagName === 'SELECT') return;
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'SELECT' || target.tagName === 'BUTTON' || target.tagName === 'A' || target.tagName === 'TEXTAREA' || target.closest('[role="button"]'))) return;
       e.preventDefault();
       if (!isSubmitting) {
         if (activeTab === 'cash' && isSufficient) handlePay();
@@ -757,7 +760,7 @@
       <div class="flex items-center gap-2">
         <Printer class="w-4 h-4 text-[var(--md-sys-color-primary)]" />
         <div>
-          <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)]">Opsi Cetak Nota / Struk (F10)</p>
+          <p class="text-xs font-bold text-[var(--md-sys-color-on-surface)]">Opsi Cetak Nota / Struk ({shortcuts.toggle_receipt})</p>
           <p class="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
             {cetakNota ? 'Buka pratinjau cetak struk setelah selesai' : 'Tanpa Nota (hemat kertas, transaksi tetap tersimpan)'}
           </p>

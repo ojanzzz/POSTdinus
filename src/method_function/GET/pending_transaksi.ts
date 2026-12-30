@@ -26,6 +26,9 @@ export default async function(req: Request, url: URL, user_info: user_session_in
 
     return new Response(JSON.stringify(rows), {
         status: 200,
-        headers: { "Content-Type": "application/json" }
+        headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+        }
     });
 }

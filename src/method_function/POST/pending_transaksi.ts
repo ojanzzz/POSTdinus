@@ -40,6 +40,12 @@ export default async function(req: Request, token: string) {
         created_ms: now
     }).returning();
 
+    global.sse_clients.broadcast(JSON.stringify({
+        type: 8,
+        code: "UPDATE_PENDING_TRANSAKSI",
+        data: { kasir_id: user_info.user_id, action: "create", id: inserted?.id }
+    }));
+
     return new Response(JSON.stringify(inserted), {
         status: 200,
         headers: { "Content-Type": "application/json" }

@@ -517,11 +517,37 @@ app.whenReady().then(async () => {
   ipcMain.handle("updater:download-install", async (_e, asset) => {
     return await performDownloadAndInstall(asset);
   });
+  ipcMain.handle("print:list-printers", async (event) => {
+    try {
+      const printers = await event.sender.getPrintersAsync();
+      return {
+        ok: true,
+        printers: printers.map((p) => ({
+          name: p.name,
+          displayName: p.displayName || p.name,
+          description: p.description || "",
+          isDefault: Boolean(p.isDefault),
+          status: p.status ?? 0,
+        })),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        printers: [],
+        error: err?.message || String(err),
+      };
+    }
+  });
   ipcMain.handle("print:silent", async (_e, payload) => {
     const html = typeof payload?.html === "string" ? payload.html : "";
     if (!html) return { ok: false, error: "Konten struk kosong." };
     const silent = payload?.options?.silent !== false;
     const is80mm = payload?.options?.paperWidth === "80mm";
+    const requestedPrinter =
+      typeof payload?.options?.printerName === "string"
+        ? payload.options.printerName.trim()
+        : "";
+    const strictPrinter = Boolean(payload?.options?.strictPrinter);
     const tempFile = path.join(os.tmpdir(), `postdinus-receipt-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
     let printWin = null;
     const cleanup = () => {
@@ -543,19 +569,45 @@ app.whenReady().then(async () => {
       });
       await printWin.loadFile(tempFile);
       await new Promise((r) => setTimeout(r, 80));
-      return await new Promise((resolve) => {
-        printWin.webContents.print(
-          {
-            silent,
-            printBackground: true,
-            margins: { marginType: "none" },
-          },
-          (success, failureReason) => {
+
+      let deviceName = "";
+      if (requestedPrinter) {
+        try {
+          const printers = await printWin.webContents.getPrintersAsync();
+          const matched = printers.find(
+            (p) => p.name === requestedPrinter || p.displayName === requestedPrinter
+          );
+          if (matched) {
+            deviceName = matched.name;
+          } else if (strictPrinter) {
             cleanup();
-            if (success) resolve({ ok: true });
-            else resolve({ ok: false, error: failureReason || "Gagal mencetak struk." });
+            return {
+              ok: false,
+              error: `Printer "${requestedPrinter}" tidak ditemukan di sistem. Periksa kabel atau driver printer.`,
+            };
+          } else {
+            console.warn(`[POSTdinus] Printer "${requestedPrinter}" tidak ditemukan, menggunakan printer default OS.`);
           }
-        );
+        } catch (err) {
+          console.warn("[POSTdinus] Gagal memeriksa daftar printer:", err?.message || err);
+        }
+      }
+
+      const printOptions = {
+        silent,
+        printBackground: true,
+        margins: { marginType: "none" },
+      };
+      if (deviceName) {
+        printOptions.deviceName = deviceName;
+      }
+
+      return await new Promise((resolve) => {
+        printWin.webContents.print(printOptions, (success, failureReason) => {
+          cleanup();
+          if (success) resolve({ ok: true, printerUsed: deviceName || "default" });
+          else resolve({ ok: false, error: failureReason || "Gagal mencetak struk." });
+        });
       });
     } catch (err) {
       cleanup();

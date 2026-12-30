@@ -51,10 +51,14 @@ export default async function(req: Request, url: URL, user_info: user_session_in
         silent_print: kv.silent_print !== "false",
         compact_mode: kv.compact_mode === "true",
         paper_width: kv.paper_width === "80mm" ? "80mm" : "58mm",
+        printer_name: kv.printer_name ?? "",
     };
 
     return new Response(JSON.stringify(out), {
         status: 200,
-        headers: { "Content-Type": "application/json" }
+        headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+        }
     });
 }
