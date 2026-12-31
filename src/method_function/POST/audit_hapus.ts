@@ -20,7 +20,15 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const [userRow] = await db.select({ full_name: users.full_name, username: users.username }).from(users).where(eq(users.id, user_info.user_id)).limit(1);
     const kasir_nama = userRow?.full_name || userRow?.username || "Kasir";
 

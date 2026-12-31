@@ -9,6 +9,7 @@
   import { sse } from '../stores/sse.svelte';
   import { toast } from '../stores/toast.svelte';
   import { confirmDialog, dialog } from '../stores/dialog.svelte';
+  import { shortcutsStore } from '../stores/shortcuts.svelte';
   import { isAndroidApk, openCustomerDisplayPopup } from '../utils/platform';
   import { api } from '../api/api';
   import { formatRupiah, formatNumber, formatIDR, parseIDR, formatDateTime } from '../utils/format';
@@ -124,6 +125,7 @@
   // Manual Discount Modal
   let discountModalOpen = $state(false);
   let discountRaw = $state('');
+  let verifiedDiscountPin = $state('');
 
   // Live Suggest Produk
   let liveSuggestions = $state<any[]>([]);
@@ -189,6 +191,7 @@
   let refundData = $state<{ transaksi: any; items: any[] } | null>(null);
   let refundQtyMap = $state<Record<number, number>>({});
   let refundAlasan = $state('');
+  let refundMetode = $state<'cash' | 'non_tunai'>('cash');
   let refundPin = $state('');
   let refundRequirePin = $state(false);
   let refundSubmitting = $state(false);
@@ -436,6 +439,7 @@
         body: JSON.stringify({
           penjualan_id: refundData.transaksi.id,
           alasan: refundAlasan.trim(),
+          metode_refund: refundMetode,
           supervisor_pin: refundPin.trim() || undefined,
           items,
         }),
@@ -454,7 +458,9 @@
       refundModalOpen = false;
       refundData = null;
       refundAlasan = '';
+      refundMetode = 'cash';
       refundPin = '';
+      refundRequirePin = false;
     } catch {
       toast.error('Gagal memproses refund.');
     } finally {
@@ -526,16 +532,11 @@
   let strukCompactMode = $state(false);
   let strukPaperWidth = $state<'58mm' | '80mm'>('58mm');
   let strukPrinterName = $state('');
-  let shortcuts = $state<ShortcutMap>({ ...DEFAULT_SHORTCUTS });
+  const shortcuts = $derived(shortcutsStore.map);
   let sseUnsub: (() => void) | null = null;
 
   async function loadShortcuts() {
-    try {
-      const res = await api.get<Record<string, string>>('/api/settings/shortcuts');
-      if (res && typeof res === 'object') {
-        shortcuts = mergeShortcuts(res);
-      }
-    } catch {}
+    await shortcutsStore.refresh();
   }
 
   async function checkReceiptSetting() {
@@ -636,9 +637,9 @@
         }
       }
       if (event?.code === 'UPDATE_SHORTCUTS_SETTING' && event?.data) {
-        shortcuts = mergeShortcuts(event.data);
+        shortcutsStore.apply(event.data);
       }
-      if (event?.code === 'UPDATE_SUPERVISOR_SETTINGS') {
+      if (event?.code === 'UPDATE_SUPERVISOR_SETTINGS' || event?.code === 'UPDATE_MEMBER_SETTINGS') {
         auth.fetchPublicInfo();
       }
       if (event?.code === 'UPDATE_PENDING_TRANSAKSI' || event?.code === 'OK') {
@@ -1042,6 +1043,7 @@
       supervisorPinError = '';
       auditModalOpen = true;
     } else {
+      verifiedDiscountPin = '';
       cart.setDiskonTotal(disc);
       discountModalOpen = false;
       toast.success('Diskon transaksi diterapkan.');
@@ -1097,6 +1099,7 @@
           alasan: finalReason,
           supervisor_pin_used: needsSupervisorPin
         });
+        verifiedDiscountPin = '';
         cart.clear();
         toast.info('Keranjang dibatalkan (Void).');
       } else if (auditActionType === 'diskon_manual') {
@@ -1109,6 +1112,7 @@
           alasan: finalReason,
           supervisor_pin_used: true
         });
+        verifiedDiscountPin = supervisorPinInput.trim();
         cart.setDiskonTotal(pendingManualDiscount);
         toast.success('Diskon manual diterapkan dengan otorisasi Supervisor.');
       }
@@ -1232,7 +1236,7 @@
     if (dialog.isOpen) return;
 
     const anyModalOpen = searchModalOpen || paymentModalOpen || receiptModalOpen || openShiftModalOpen || closeShiftModalOpen || holdModalOpen || pendingListModalOpen || shiftReportModalOpen || qtyModalOpen || auditModalOpen || discountModalOpen || quickMemberModalOpen || claimModalOpen || refundModalOpen;
-    if (anyModalOpen) return;
+    if (anyModalOpen || shortcutsStore.helpOpen) return;
 
     const activeEl = document.activeElement as HTMLElement | null;
     const isTypingInField = Boolean(
@@ -1248,12 +1252,19 @@
     const isRegisteredShortcut = isShortcutKeyRegistered(e, shortcuts);
     const wouldFireRegisteredShortcut =
       canFire(shortcuts.member_search) ||
+      canFire(shortcuts.quick_member) ||
       canFire(shortcuts.pending_list) ||
       canFire(shortcuts.search) ||
       canFire(shortcuts.edit_qty) ||
+      canFire(shortcuts.discount) ||
       canFire(shortcuts.remove_item) ||
+      canFire(shortcuts.void_cart) ||
       canFire(shortcuts.hold_pending) ||
       canFire(shortcuts.cash_drawer) ||
+      canFire(shortcuts.shift_report) ||
+      canFire(shortcuts.refund_struk) ||
+      canFire(shortcuts.shift_toggle) ||
+      canFire(shortcuts.customer_display) ||
       canFire(shortcuts.pay) ||
       canFire(shortcuts.pay_alt);
 
@@ -1303,6 +1314,9 @@
       } else if (selectedMember) {
         toast.info(`Member aktif: ${selectedMember.nama} (${selectedMember.poin} pts)`);
       }
+    } else if (canFire(shortcuts.quick_member)) {
+      e.preventDefault();
+      openQuickAddMember(memberSearchQuery);
     } else if (canFire(shortcuts.pending_list)) {
       e.preventDefault();
       openPendingListModal();
@@ -1314,10 +1328,18 @@
       const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
       if (target) openQtyEdit(target);
       else toast.info('Keranjang masih kosong.');
+    } else if (canFire(shortcuts.discount)) {
+      e.preventDefault();
+      if (cart.items.length > 0) openManualDiscountModal();
+      else toast.info('Keranjang masih kosong.');
     } else if (canFire(shortcuts.remove_item)) {
       e.preventDefault();
       const target = cart.items.find((i) => i.id === selectedItemId) || cart.items[cart.items.length - 1];
       if (target) requestRemoveItem(target);
+      else toast.info('Keranjang masih kosong.');
+    } else if (canFire(shortcuts.void_cart)) {
+      e.preventDefault();
+      if (cart.items.length > 0) requestVoidCart();
       else toast.info('Keranjang masih kosong.');
     } else if (canFire(shortcuts.hold_pending)) {
       e.preventDefault();
@@ -1329,6 +1351,27 @@
     } else if (canFire(shortcuts.cash_drawer)) {
       e.preventDefault();
       handleManualCashDrawer();
+    } else if (canFire(shortcuts.shift_report)) {
+      e.preventDefault();
+      openShiftReport();
+    } else if (canFire(shortcuts.refund_struk)) {
+      e.preventDefault();
+      refundModalOpen = true;
+      refundData = null;
+      refundStrukQuery = '';
+    } else if (canFire(shortcuts.shift_toggle)) {
+      e.preventDefault();
+      if (activeShift) {
+        closedShiftSummary = null;
+        uangFisikRaw = '';
+        shiftNote = '';
+        closeShiftModalOpen = true;
+      } else {
+        openShiftModalOpen = true;
+      }
+    } else if (canFire(shortcuts.customer_display) && !isAndroidApk()) {
+      e.preventDefault();
+      openCustomerDisplayPopup();
     } else if (canFire(shortcuts.pay) || canFire(shortcuts.pay_alt)) {
       e.preventDefault();
       openPayment();
@@ -1474,8 +1517,10 @@
   <div class="hidden sm:flex flex-wrap items-center gap-2 px-3 py-2 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/40 text-[11px] text-[var(--md-sys-color-on-surface-variant)] select-none">
     <span class="font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-1"><Keyboard class="w-3.5 h-3.5" /> Pintasan:</span>
     <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.search)}</kbd> Cari</span>
-    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.edit_qty)}</kbd> Ubah Qty</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.edit_qty)}</kbd> Qty</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.discount)}</kbd> Diskon</span>
     <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">Del/{formatShortcutDisplay(shortcuts.remove_item)}</kbd> Hapus</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.void_cart)}</kbd> Void</span>
     <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.hold_pending)}</kbd> {cart.items.length > 0 ? 'Hold' : 'Pending'}</span>
     <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.pending_list)}</kbd> Antrean</span>
     {#if auth.publicInfo?.cashdrawer?.enabled}
@@ -1483,6 +1528,11 @@
     {/if}
     <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.pay_alt)}/{formatShortcutDisplay(shortcuts.pay)}</kbd> Bayar</span>
     <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.member_search)}</kbd> Member</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.refund_struk)}</kbd> Refund</span>
+    <span><kbd class="px-1.5 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] font-mono font-bold">{formatShortcutDisplay(shortcuts.shift_report)}</kbd> Riwayat</span>
+    <button type="button" onclick={() => shortcutsStore.openHelp()} class="ml-auto text-[11px] font-semibold text-[var(--md-sys-color-primary)] hover:underline cursor-pointer">
+      Semua Shortcut ({formatShortcutDisplay(shortcuts.shortcut_help)})
+    </button>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1865,8 +1915,9 @@
   bind:open={paymentModalOpen}
   shiftId={activeShift?.id ?? null}
   member={selectedMember}
+  supervisorPin={verifiedDiscountPin}
   {shortcuts}
-  onsuccess={(r, p) => { selectedMember = null; handlePaymentSuccess(r, p); }}
+  onsuccess={(r, p) => { selectedMember = null; verifiedDiscountPin = ''; handlePaymentSuccess(r, p); }}
   onclose={focusSearchInput}
 />
 
@@ -2328,6 +2379,14 @@
             <input type="number" min="0" max={it.qty_sisa} step="0.1" bind:value={refundQtyMap[it.barang_id]} disabled={it.qty_sisa <= 0} class="w-24 h-9 px-2.5 rounded-lg border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface)] text-right font-bold" />
           </div>
         {/each}
+      </div>
+
+      <div>
+        <label class="block font-bold mb-1">Metode Pengembalian Dana</label>
+        <select bind:value={refundMetode} class="w-full h-10 px-3 rounded-xl border border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-high)]">
+          <option value="cash">Tunai (Kurangi Uang Laci Shift Aktif)</option>
+          <option value="non_tunai">Transfer / Non-Tunai (Tidak Mengurangi Laci)</option>
+        </select>
       </div>
 
       <div>

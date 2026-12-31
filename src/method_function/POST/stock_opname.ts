@@ -3,7 +3,7 @@
                           POSTdinus - Stock Opname (POST)
 ──────────────────────────────────────────────────────────────
 */
-import { eq } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { global } from "../../global";
 
 export default async function(req: Request, token: string) {
@@ -11,15 +11,22 @@ export default async function(req: Request, token: string) {
     if (!token || !user_info) return new Response("Unauthorized", { status: 401 });
 
     const db = global.database;
-    const { roles, barang, kategori_barang, stock_opname_sessions, stock_opname_items } = global.schema;
+    const { roles, barang, kategori_barang, stock_opname_sessions, stock_opname_items, gudang, gudang_stok, stock_adjustments } = global.schema;
     const [res_role] = await db.select({ permission_level: roles.permission_level }).from(roles).where(eq(roles.id, user_info.role_id)).limit(1);
     if (!res_role || !(res_role.permission_level & (global.permissions.ADMINISTRATOR | global.permissions.MANAGE_PEMBUKUAN))) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response("Format JSON tidak valid", { status: 400 });
+    }
     const action = body.action || "create";
-    const now = Date.now();
+    const date = global.date;
+    const now = date.getTime();
+    const tanggal_key = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 
     if (action === "create") {
         const cakupan = body.cakupan || "semua";
@@ -93,6 +100,10 @@ export default async function(req: Request, token: string) {
         let totalSelisihQty = 0;
         let totalSelisihHpp = 0;
 
+        const [utamaGudang] = action === "finalize"
+            ? await db.select().from(gudang).where(eq(gudang.is_utama, 1)).limit(1)
+            : [];
+
         await db.transaction(async (trx: any) => {
             for (const u of items) {
                 const existing = itemMap.get(u.id);
@@ -115,6 +126,47 @@ export default async function(req: Request, token: string) {
                         stok_barang: fisik,
                         modified_ms: now
                     }).where(eq(barang.id, existing.barang_id));
+
+                    if (selisihQty !== 0) {
+                        // Sinkronkan stok gudang utama bila tersedia
+                        if (utamaGudang) {
+                            const [gsRow] = await trx
+                                .select()
+                                .from(gudang_stok)
+                                .where(and(eq(gudang_stok.gudang_id, utamaGudang.id), eq(gudang_stok.barang_id, existing.barang_id)))
+                                .limit(1);
+                            if (gsRow) {
+                                await trx
+                                    .update(gudang_stok)
+                                    .set({
+                                        stok: sql`CASE WHEN stok + ${selisihQty} < 0 THEN 0 ELSE ROUND(stok + ${selisihQty}, 3) END`,
+                                        modified_ms: now
+                                    })
+                                    .where(eq(gudang_stok.id, gsRow.id));
+                            } else {
+                                await trx.insert(gudang_stok).values({
+                                    gudang_id: Number(utamaGudang.id),
+                                    barang_id: existing.barang_id,
+                                    stok: fisik,
+                                    modified_ms: now
+                                });
+                            }
+                        }
+
+                        // Catat log penyesuaian kartu stok
+                        await trx.insert(stock_adjustments).values({
+                            barang_id: existing.barang_id,
+                            nama_barang: existing.nama_barang,
+                            qty: selisihQty,
+                            satuan: existing.satuan || "pcs",
+                            alasan: "stock_opname",
+                            catatan: session.kode_so,
+                            kerugian_hpp: selisihHpp < 0 ? Math.abs(selisihHpp) : 0,
+                            user_id: user_info.user_id,
+                            tanggal_key,
+                            created_ms: now
+                        });
+                    }
                 }
             }
 
@@ -124,6 +176,14 @@ export default async function(req: Request, token: string) {
                 ...(action === "finalize" ? { status: "final", finalized_ms: now } : {})
             }).where(eq(stock_opname_sessions.id, session_id));
         });
+
+        if (action === "finalize") {
+            global.sse_clients.broadcast(JSON.stringify({
+                type: 2,
+                code: "UPDATE_BARANG",
+                data: { source: "stock_opname", session_id }
+            }));
+        }
 
         return new Response(JSON.stringify({ status: action === "finalize" ? "final" : "draft", total_selisih_qty: totalSelisihQty, total_selisih_hpp: totalSelisihHpp }), {
             status: 200,

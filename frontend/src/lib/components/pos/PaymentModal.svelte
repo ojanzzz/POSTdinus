@@ -51,12 +51,13 @@
     open?: boolean;
     shiftId?: number | null;
     member?: any | null;
+    supervisorPin?: string;
     shortcuts?: ShortcutMap;
     onsuccess?: (receiptData: ReceiptData, shouldPrint: boolean) => void;
     onclose?: () => void;
   }
 
-  let { open = $bindable(false), shiftId = null, member = null, shortcuts = DEFAULT_SHORTCUTS, onsuccess, onclose }: Props = $props();
+  let { open = $bindable(false), shiftId = null, member = null, supervisorPin = '', shortcuts = DEFAULT_SHORTCUTS, onsuccess, onclose }: Props = $props();
 
   function handleModalClose() {
     open = false;
@@ -329,6 +330,7 @@
         member_id: member?.id ?? null,
         poin_redeemed: redeemPoints,
         poin_discount: poinDiscount,
+        supervisor_pin: supervisorPin || undefined,
         items: cart.items.map((item) => ({
           id: item.id,
           jumlah_barang: item.jumlah_barang,
@@ -399,12 +401,20 @@
         toast.success(`Transaksi (${finalMethod.toUpperCase()}) berhasil disimpan!`);
         onsuccess?.(receiptData, cetakNota);
       } else {
-        const errCode = await res.text();
-        if (errCode === '1') {
+        const errText = await res.text();
+        let parsedMsg = '';
+        try {
+          const parsedErr = JSON.parse(errText);
+          parsedMsg = parsedErr?.message || '';
+        } catch {}
+        if (errText === '1') {
           errorMsg = 'Stok barang tidak mencukupi untuk menyelesaikan transaksi ini.';
           toast.error(errorMsg);
-        } else if (errCode === '0') {
+        } else if (errText === '0') {
           errorMsg = 'Anda tidak memiliki hak akses kasir untuk memproses transaksi.';
+          toast.error(errorMsg);
+        } else if (parsedMsg) {
+          errorMsg = parsedMsg;
           toast.error(errorMsg);
         } else {
           errorMsg = `Gagal memproses transaksi (Status: ${res.status}).`;
@@ -433,6 +443,32 @@
     if (matchesShortcut(e, shortcuts.toggle_receipt)) {
       e.preventDefault();
       cetakNota = !cetakNota;
+      return;
+    }
+
+    if (matchesShortcut(e, shortcuts.pay_cash)) {
+      e.preventDefault();
+      activeTab = 'cash';
+      errorMsg = null;
+      focusInput();
+      return;
+    }
+    if (isQrisAvailable && matchesShortcut(e, shortcuts.pay_qris)) {
+      e.preventDefault();
+      activeTab = 'qris';
+      errorMsg = null;
+      return;
+    }
+    if (matchesShortcut(e, shortcuts.pay_card)) {
+      e.preventDefault();
+      activeTab = 'card';
+      errorMsg = null;
+      return;
+    }
+    if (matchesShortcut(e, shortcuts.pay_split)) {
+      e.preventDefault();
+      activeTab = 'split';
+      errorMsg = null;
       return;
     }
 
@@ -483,39 +519,47 @@
       <button
         type="button"
         onclick={() => { activeTab = 'cash'; errorMsg = null; focusInput(); }}
+        title={`Metode Tunai (${formatShortcutDisplay(shortcuts.pay_cash)})`}
         class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl sm:rounded-full text-xs font-semibold transition-all cursor-pointer {activeTab === 'cash' ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs' : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'}"
       >
         <Banknote class="w-4 h-4" />
         <span>Tunai</span>
+        <span class="hidden md:inline text-[10px] opacity-70 font-mono">{formatShortcutDisplay(shortcuts.pay_cash)}</span>
       </button>
 
       {#if isQrisAvailable}
         <button
           type="button"
           onclick={() => { activeTab = 'qris'; errorMsg = null; }}
+          title={`Metode QRIS (${formatShortcutDisplay(shortcuts.pay_qris)})`}
           class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl sm:rounded-full text-xs font-semibold transition-all cursor-pointer {activeTab === 'qris' ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs' : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'}"
         >
           <QrCode class="w-4 h-4" />
           <span>QRIS</span>
+          <span class="hidden md:inline text-[10px] opacity-70 font-mono">{formatShortcutDisplay(shortcuts.pay_qris)}</span>
         </button>
       {/if}
 
       <button
         type="button"
         onclick={() => { activeTab = 'card'; errorMsg = null; }}
+        title={`Metode Kartu EDC (${formatShortcutDisplay(shortcuts.pay_card)})`}
         class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl sm:rounded-full text-xs font-semibold transition-all cursor-pointer {activeTab === 'card' ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs' : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'}"
       >
         <CreditCard class="w-4 h-4" />
         <span>Kartu EDC</span>
+        <span class="hidden md:inline text-[10px] opacity-70 font-mono">{formatShortcutDisplay(shortcuts.pay_card)}</span>
       </button>
 
       <button
         type="button"
         onclick={() => { activeTab = 'split'; errorMsg = null; }}
+        title={`Metode Split Bayar (${formatShortcutDisplay(shortcuts.pay_split)})`}
         class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl sm:rounded-full text-xs font-semibold transition-all cursor-pointer {activeTab === 'split' ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-xs' : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'}"
       >
         <Split class="w-4 h-4" />
         <span>Split Bayar</span>
+        <span class="hidden md:inline text-[10px] opacity-70 font-mono">{formatShortcutDisplay(shortcuts.pay_split)}</span>
       </button>
     </div>
 

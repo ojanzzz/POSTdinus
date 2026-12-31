@@ -26,7 +26,8 @@ export default async function(req: Request, url: URL, user_info: user_session_in
     if (!(
         res_role.permission_level & (
             global.permissions.ADMINISTRATOR |
-            global.permissions.MANAGE_BARANG
+            global.permissions.MANAGE_BARANG |
+            global.permissions.MANAGE_PEMBUKUAN
         )
     )) return new Response("0", {status: 403});
 
@@ -35,7 +36,7 @@ export default async function(req: Request, url: URL, user_info: user_session_in
     const tanggal_key = Number(user_input.get("tanggal_key"));
     if (
         Number.isNaN(tanggal_key) || !tanggal_key
-    ) return new Response("Bad Reuqest", {status: 400});
+    ) return new Response("Bad Request", {status: 400});
 
     const id = Number(user_input.get("id"));
     let res;

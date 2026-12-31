@@ -8,6 +8,8 @@
   import SseStatus from './SseStatus.svelte';
   import ThemeToggle from './ThemeToggle.svelte';
   import CalendarWidget from './CalendarWidget.svelte';
+  import { shortcutsStore } from '../../stores/shortcuts.svelte';
+  import { formatShortcutDisplay } from '../../utils/shortcuts';
   import {
     Menu,
     LogOut,
@@ -25,6 +27,17 @@
     ShieldAlert,
     Settings,
     UserCircle,
+    Keyboard,
+    Percent,
+    TrendingUp,
+    ShieldCheck,
+    ClipboardCheck,
+    Truck,
+    Wallet,
+    Award,
+    ClipboardList,
+    Warehouse,
+    Monitor,
   } from 'lucide-svelte';
 
   interface Props {
@@ -36,13 +49,23 @@
   const routeTitles: Record<string, { title: string; section: string; icon: any }> = {
     '/': { title: 'Dashboard', section: 'Utama', icon: LayoutDashboard },
     '/kasir': { title: 'Kasir', section: 'Utama', icon: ShoppingBag },
+    '/customer-display': { title: 'Layar Pelanggan', section: 'Utama', icon: Monitor },
+    '/member': { title: 'Member & Poin', section: 'Utama', icon: Award },
     '/barang/daftar_barang': { title: 'Daftar Barang', section: 'Barang', icon: Package },
     '/barang/kategori_barang': { title: 'Kategori Barang', section: 'Barang', icon: Tag },
+    '/barang/promo': { title: 'Promo Supermarket', section: 'Barang', icon: Percent },
     '/barang/barang_masuk': { title: 'Barang Masuk', section: 'Barang', icon: ArrowDownToLine },
     '/barang/retur_barang': { title: 'Retur Barang', section: 'Barang', icon: Undo2 },
+    '/barang/stock_opname': { title: 'Stock Opname', section: 'Barang', icon: ClipboardCheck },
+    '/barang/purchase_order': { title: 'Purchase Order (PO)', section: 'Barang', icon: ClipboardList },
+    '/barang/gudang': { title: 'Multi-Gudang', section: 'Barang', icon: Warehouse },
+    '/barang/supplier': { title: 'Master Supplier', section: 'Barang', icon: Truck },
     '/pembukuan/penjualan': { title: 'Penjualan', section: 'Pembukuan', icon: ReceiptText },
     '/pembukuan/pengeluaran': { title: 'Pengeluaran', section: 'Pembukuan', icon: TrendingDown },
+    '/pembukuan/hutang_supplier': { title: 'Hutang Supplier', section: 'Pembukuan', icon: Wallet },
     '/pembukuan/laporan': { title: 'Laporan', section: 'Pembukuan', icon: BarChart3 },
+    '/pembukuan/analitik': { title: 'Analitik & Pareto ABC', section: 'Pembukuan', icon: TrendingUp },
+    '/pembukuan/audit_kasir': { title: 'Audit & Shift Kasir', section: 'Pembukuan', icon: ShieldCheck },
     '/users': { title: 'Users', section: 'Sistem', icon: Users },
     '/rp': { title: 'Roles', section: 'Sistem', icon: ShieldAlert },
     '/settings': { title: 'Settings', section: 'Sistem', icon: Settings },
@@ -114,6 +137,17 @@
         <span>Buka Kasir</span>
       </button>
     {/if}
+
+    <!-- Keyboard Shortcut Cheatsheet -->
+    <button
+      type="button"
+      onclick={() => shortcutsStore.toggleHelp()}
+      class="hidden sm:inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-outline)] transition-colors hover:border-[var(--md-sys-color-primary)]/60 hover:text-[var(--md-sys-color-primary)] cursor-pointer"
+      aria-label="Panduan Shortcut Keyboard"
+      title={`Panduan Shortcut (${formatShortcutDisplay(shortcutsStore.map.shortcut_help)})`}
+    >
+      <Keyboard class="w-4 h-4" />
+    </button>
 
     <!-- Live Interactive Calendar Widget -->
     <CalendarWidget />

@@ -20,7 +20,12 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response("Format JSON tidak valid", { status: 400 });
+    }
     const uang_fisik_akhir = Math.max(0, Math.round(Number(body.uang_fisik_akhir) || 0));
     const catatan = body.catatan ? String(body.catatan).trim() : null;
 

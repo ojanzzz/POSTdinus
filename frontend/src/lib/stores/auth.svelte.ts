@@ -302,7 +302,17 @@ class AuthStore {
           trigger_on: 'cash_only',
           auto_open: true,
           baud_rate: 9600
-        }
+        },
+        qris: parsed?.qris ?? this.publicInfo.qris ?? null,
+        supervisor: parsed?.supervisor ?? this.publicInfo.supervisor ?? {
+          pin_enabled: false,
+          pin_threshold: 50000
+        },
+        member: parsed?.member ?? this.publicInfo.member ?? {
+          poin_enabled: true,
+          poin_per_rupiah: 10000,
+          nilai_tukar_poin: 500
+        },
       };
       if (typeof window !== 'undefined') {
         localStorage.setItem('postdinus_public_info', JSON.stringify(this.publicInfo));
@@ -334,6 +344,9 @@ class AuthStore {
       store_phone_num: ph,
       store_logo: lg,
       cashdrawer: info?.cashdrawer ?? this.publicInfo.cashdrawer,
+      qris: info?.qris ?? this.publicInfo.qris,
+      supervisor: info?.supervisor ?? this.publicInfo.supervisor,
+      member: info?.member ?? this.publicInfo.member,
     };
     if (typeof window !== 'undefined') {
       localStorage.setItem('postdinus_public_info', JSON.stringify(this.publicInfo));

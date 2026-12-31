@@ -17,7 +17,15 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const action = String(body.action || "create");
     const date = global.date;
     const now = date.getTime();

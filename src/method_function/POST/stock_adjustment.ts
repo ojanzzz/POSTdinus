@@ -17,7 +17,15 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const barang_id = Number(body.barang_id);
     const qty = Number(Number(body.qty).toFixed(3));
     const alasan = String(body.alasan || "rusak").trim();

@@ -41,38 +41,59 @@ export default async function(req: Request, token: string) {
     ) return new Response("Bad Request", {status: 400});
     
     if (id === 1) return new Response("1", {status: 403});
-                
-    if (!recursive) {
-        const [res] = await db
-                .select({exists: sql`1`.as('exists')})
-                .from(schema.users)
-                .where(eq(schema.users.role_id, id))
-            .limit(1);
-            
-        if (res) return new Response("2", { status: 403 });
+    if (id === user_info.role_id) return new Response("3", {status: 403});
+
+    const affectedUsers = await db
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(eq(schema.users.role_id, id));
+
+    if (!recursive && affectedUsers.length > 0) {
+        return new Response("2", { status: 403 });
     }
-    
+
+    if (affectedUsers.some((u: any) => u.id === 1 || u.id === user_info.user_id)) {
+        return new Response("3", { status: 403 });
+    }
+
+    const affectedUserIds = affectedUsers.map((u: any) => Number(u.id));
+
     try {
-        await db
-            .delete(schema.roles)
-            .where(eq(schema.roles.id, id))
-        .execute();
+        await db.transaction(async (trx: any) => {
+            if (recursive && affectedUserIds.length > 0) {
+                await trx.delete(schema.users).where(eq(schema.users.role_id, id));
+            }
+            await trx.delete(schema.roles).where(eq(schema.roles.id, id));
+        });
     } catch (e) {
         console.log("An error occured in DELETE Method at /role:", e);
         return new Response("Internal Server Error", { status: 500 });
     }
-    
-    for (const token of await global.user_sessions.get_ids_by_roleid(id)) {
-        global.sse_clients.remove(token);
+
+    for (const uid of affectedUserIds) {
+        for (const tok of await global.user_sessions.get_ids_by_userid(uid)) {
+            global.sse_clients.remove(tok);
+        }
+        await global.user_sessions.revoke_all_by_userid(uid);
+    }
+
+    for (const tok of await global.user_sessions.get_ids_by_roleid(id)) {
+        global.sse_clients.remove(tok);
     }
 
     await global.user_sessions.revoke_all_by_roleid(id);
 
-    for (const token of await global.user_sessions.get_ids_by_roleid(1)) {
-        global.sse_clients.send(token, JSON.stringify({
+    for (const tok of await global.user_sessions.get_ids_by_roleid(1)) {
+        global.sse_clients.send(tok, JSON.stringify({
             type: 1,
             code: "REFRESH_RP"
-        }))
+        }));
+        if (affectedUserIds.length > 0) {
+            global.sse_clients.send(tok, JSON.stringify({
+                type: 1,
+                code: "REFRESH_USERS"
+            }));
+        }
     }
     
     return new Response("", {status: 200});

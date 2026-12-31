@@ -26,7 +26,8 @@ export default async function(req: Request, url: URL, user_info: user_session_in
     if (!(
         res_role.permission_level & (
             global.permissions.ADMINISTRATOR |
-            global.permissions.MANAGE_BARANG
+            global.permissions.MANAGE_BARANG |
+            global.permissions.MANAGE_PEMBUKUAN
         )
     )) return new Response("0", {status: 403});
 

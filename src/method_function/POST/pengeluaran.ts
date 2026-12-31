@@ -39,8 +39,8 @@ export default async function(req: Request, token: string) {
 
     if (
         !deskripsi ||
-        Number.isNaN(nominal) || !nominal
-    ) return new Response("Bad Reuqest", {status: 400});
+        Number.isNaN(nominal) || nominal <= 0
+    ) return new Response("Bad Request", {status: 400});
     
     const date = global.date;
     const now = date.getTime();

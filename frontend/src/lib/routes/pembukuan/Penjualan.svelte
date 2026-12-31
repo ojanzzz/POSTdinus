@@ -185,8 +185,8 @@
     let itemsToUse = detailItems;
     if (!selectedPenjualan || targetItem.id !== selectedPenjualan.id || detailItems.length === 0) {
       try {
-        const res = await api.get<{ items: PenjualanItemDetail[] } | PenjualanItemDetail[]>(`/api/penjualan/${targetItem.id}`);
-        const parsed = Array.isArray(res) ? res : res?.items || [];
+        const res = await api.get<PenjualanItemDetail[] | { items?: PenjualanItemDetail[] }>(`/api/penjualan_item?penjualan_id=${targetItem.id}`);
+        const parsed = typeof res === 'string' ? JSON.parse(res) : (Array.isArray(res) ? res : (res?.items || []));
         itemsToUse = parsed;
       } catch (err) {
         console.error('Failed to load transaction details for receipt:', err);
@@ -204,7 +204,8 @@
       totalItems: targetItem.total_barang,
       cashPaid: targetItem.total_harga_jual,
       changeAmount: 0,
-      paymentMethod: targetItem.payment_method === 'qris' ? 'qris' : 'cash',
+      paymentMethod: (['cash', 'qris', 'debit', 'kredit', 'split'].includes(String(targetItem.payment_method)) ? targetItem.payment_method : 'cash') as 'cash' | 'qris' | 'debit' | 'kredit' | 'split',
+      isReprint: true,
       items: itemsToUse.map((d: any) => ({
         id: d.id || 0,
         nama_barang: d.nama_barang,

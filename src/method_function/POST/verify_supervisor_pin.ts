@@ -20,7 +20,15 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ valid: false, message: "Format JSON tidak valid" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const pin = String(body.pin || "").trim();
 
     const supRows = await db.select().from(settings).where(eq(settings.section, "supervisor"));

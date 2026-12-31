@@ -30,7 +30,12 @@ export default async function(req: Request, token: string) {
         return new Response(JSON.stringify(existing), { status: 200, headers: { "Content-Type": "application/json" } });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response("Format JSON tidak valid", { status: 400 });
+    }
     const modal_awal = Math.max(0, Math.round(Number(body.modal_awal) || 0));
     const catatan = body.catatan ? String(body.catatan).trim() : null;
 

@@ -3,7 +3,7 @@
                           POSTdinus - Proses Refund / Retur Struk Pelanggan (POST)
 ──────────────────────────────────────────────────────────────
 */
-import { eq, sql } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { global } from "../../global";
 
 export default async function(req: Request, token: string) {
@@ -11,15 +11,24 @@ export default async function(req: Request, token: string) {
     if (!token || !user_info) return new Response("Unauthorized", { status: 401 });
 
     const db = global.database;
-    const { roles, users, penjualan, penjualan_item, barang, refund_penjualan, audit_hapus_kasir, settings } = global.schema;
+    const { roles, users, penjualan, penjualan_item, barang, refund_penjualan, audit_hapus_kasir, pembukuan, kasir_shifts, settings } = global.schema;
     const [res_role] = await db.select({ permission_level: roles.permission_level }).from(roles).where(eq(roles.id, user_info.role_id)).limit(1);
     if (!res_role || !(res_role.permission_level & (global.permissions.ADMINISTRATOR | global.permissions.KASIR | global.permissions.MANAGE_PEMBUKUAN))) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const penjualan_id = Number(body.penjualan_id);
     const alasan = String(body.alasan || "").trim();
+    const metode_refund = body.metode_refund === "non_tunai" ? "non_tunai" : "cash";
     const reqItems = Array.isArray(body.items) ? body.items : [];
     const supervisor_pin = String(body.supervisor_pin || "").trim();
 
@@ -31,13 +40,13 @@ export default async function(req: Request, token: string) {
     }
 
     const isAdmin = Boolean(res_role.permission_level & global.permissions.ADMINISTRATOR);
-    const [pinSetting] = await db.select().from(settings).where(eq(settings.key, "supervisor_pin_enabled")).limit(1);
-    const pinRequired = !isAdmin && pinSetting?.value === "1";
+    const supRows = await db.select().from(settings).where(eq(settings.section, "supervisor"));
+    const supKv = Object.fromEntries(supRows.map((r: any) => [r.key, r.value]));
+    const pinRequired = !isAdmin && supKv.pin_enabled === "true";
     let supervisorUsed = isAdmin ? 1 : 0;
 
     if (pinRequired) {
-        const [pinValueRow] = await db.select().from(settings).where(eq(settings.key, "supervisor_pin")).limit(1);
-        const expectedPin = pinValueRow?.value || "123456";
+        const expectedPin = String(supKv.pin_code || "123456");
         if (!supervisor_pin || supervisor_pin !== expectedPin) {
             return new Response(JSON.stringify({ require_pin: true, message: "PIN Supervisor salah atau belum diisi" }), {
                 status: 403,
@@ -89,7 +98,10 @@ export default async function(req: Request, token: string) {
         }
 
         const [bRow] = await db.select({ nama_barang: barang.nama_barang }).from(barang).where(eq(barang.id, bid)).limit(1);
-        const unitPrice = Number(orig.jumlah) > 0 ? Number(orig.harga_jual) / Number(orig.jumlah) : 0;
+        const origQty = Number(orig.jumlah) || 0;
+        const unitPrice = origQty > 0 && Number(orig.total_harga_jual) > 0
+            ? Number(orig.total_harga_jual) / origQty
+            : Number(orig.harga_jual) || 0;
         const nominal = Math.round(unitPrice * qty);
         totalRefund += nominal;
 
@@ -143,7 +155,49 @@ export default async function(req: Request, token: string) {
             tanggal_key,
             created_ms: now
         });
+
+        // Catat arus kas keluar refund agar laporan laba bersih tetap akurat
+        if (totalRefund > 0) {
+            await trx.insert(pembukuan).values({
+                tipe: 1,
+                deskripsi: `Refund Struk ${trxHeader.no_struk} (${metode_refund === "non_tunai" ? "Non-Tunai" : "Tunai"}): ${alasan}`,
+                jumlah_uang: totalRefund,
+                referensi_id: penjualan_id,
+                tanggal_key,
+                created_ms: now,
+                modified_ms: now
+            });
+
+            // Perbarui kas shift aktif bila refund tunai dari laci kasir
+            if (metode_refund === "cash") {
+                const [activeShift] = await trx
+                    .select({ id: kasir_shifts.id })
+                    .from(kasir_shifts)
+                    .where(and(eq(kasir_shifts.user_id, user_info.user_id), eq(kasir_shifts.status, "open")))
+                    .limit(1);
+                if (activeShift) {
+                    await trx
+                        .update(kasir_shifts)
+                        .set({
+                            total_penjualan_sistem: sql`total_penjualan_sistem - ${totalRefund}`,
+                            total_tunai_sistem: sql`total_tunai_sistem - ${totalRefund}`,
+                        })
+                        .where(eq(kasir_shifts.id, activeShift.id));
+                }
+            }
+        }
     });
+
+    global.sse_clients.broadcast(JSON.stringify({
+        type: 5,
+        code: "TAMBAH_PENGELUARAN",
+        data: { referensi_id: penjualan_id, tanggal_key }
+    }));
+    global.sse_clients.broadcast(JSON.stringify({
+        type: 2,
+        code: "UPDATE_BARANG",
+        data: { items: validatedItems.map((i) => i.barang_id) }
+    }));
 
     return new Response(JSON.stringify({
         success: true,

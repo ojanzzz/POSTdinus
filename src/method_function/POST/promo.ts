@@ -20,7 +20,15 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const nama_promo = String(body.nama_promo || "").trim();
     const tipe = String(body.tipe || "diskon_persen");
     const barang_id = body.barang_id ? Number(body.barang_id) : null;

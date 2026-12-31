@@ -17,6 +17,7 @@ function canonicalMainKey(raw: string): string {
     if (/^f([1-9]|1[0-2])$/i.test(trimmed)) return trimmed.toUpperCase();
     if (lower === "space" || lower === "spacebar" || trimmed === " ") return "Space";
     if (lower === "plus" || lower === "add" || lower === "numpadadd" || trimmed === "+") return "Plus";
+    if (lower === "comma" || trimmed === ",") return ",";
     if (lower === "del") return "Delete";
     if (lower === "ins") return "Insert";
     if (lower === "esc") return "Escape";

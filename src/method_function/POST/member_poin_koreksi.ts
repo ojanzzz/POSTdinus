@@ -17,7 +17,15 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const member_id = Number(body.member_id);
     const poin_delta = Math.round(Number(body.poin_delta) || 0);
     const alasan = String(body.alasan || "").trim();

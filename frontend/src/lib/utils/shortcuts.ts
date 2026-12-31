@@ -1,14 +1,40 @@
+export type ShortcutScope = 'Kasir' | 'Pembayaran' | 'Navigasi Global';
+
 export type ShortcutActionKey =
+  // Kasir
   | 'search'
   | 'edit_qty'
+  | 'discount'
   | 'remove_item'
+  | 'void_cart'
   | 'hold_pending'
   | 'pending_list'
   | 'cash_drawer'
   | 'pay_alt'
   | 'pay'
   | 'member_search'
-  | 'toggle_receipt';
+  | 'quick_member'
+  | 'shift_report'
+  | 'refund_struk'
+  | 'shift_toggle'
+  | 'customer_display'
+  // Pembayaran
+  | 'toggle_receipt'
+  | 'pay_cash'
+  | 'pay_qris'
+  | 'pay_card'
+  | 'pay_split'
+  // Navigasi Global
+  | 'nav_dashboard'
+  | 'nav_kasir'
+  | 'nav_barang'
+  | 'nav_penjualan'
+  | 'nav_pengeluaran'
+  | 'nav_laporan'
+  | 'nav_member'
+  | 'nav_users'
+  | 'nav_settings'
+  | 'shortcut_help';
 
 export type ShortcutMap = Record<ShortcutActionKey, string>;
 
@@ -16,17 +42,21 @@ export interface ShortcutDefinition {
   key: ShortcutActionKey;
   label: string;
   description: string;
-  scope: 'Kasir' | 'Pembayaran';
+  scope: ShortcutScope;
   defaultCombo: string;
+  /** Optional permission bit required to show/trigger (matches Permissions enum). */
+  permission?: number;
 }
 
 export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
+  // === KASIR ===
   {
     key: 'search',
     label: 'Fokus Cari / Scan Barcode',
     description: 'Memindahkan kursor langsung ke kolom scan barcode / cari barang.',
     scope: 'Kasir',
     defaultCombo: 'F1',
+    permission: 4,
   },
   {
     key: 'edit_qty',
@@ -34,6 +64,15 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     description: 'Membuka modal ubah jumlah atau berat pada item yang dipilih.',
     scope: 'Kasir',
     defaultCombo: 'F2',
+    permission: 4,
+  },
+  {
+    key: 'discount',
+    label: 'Diskon Tambahan Transaksi',
+    description: 'Membuka modal diskon manual untuk seluruh transaksi.',
+    scope: 'Kasir',
+    defaultCombo: 'F3',
+    permission: 4,
   },
   {
     key: 'remove_item',
@@ -41,13 +80,23 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     description: 'Membuka konfirmasi hapus pada item yang sedang dipilih.',
     scope: 'Kasir',
     defaultCombo: 'F4',
+    permission: 4,
+  },
+  {
+    key: 'void_cart',
+    label: 'Void / Batal Keranjang',
+    description: 'Membuka konfirmasi pembatalan seluruh item di keranjang.',
+    scope: 'Kasir',
+    defaultCombo: 'Alt+V',
+    permission: 4,
   },
   {
     key: 'hold_pending',
     label: 'Hold / Pending Transaksi',
-    description: 'Memarkir transaksi jika keranjang terisi, atau membuka daftar Pending jika keranjang kosong.',
+    description: 'Memarkir transaksi jika keranjang terisi, atau membuka daftar Pending jika kosong.',
     scope: 'Kasir',
     defaultCombo: 'F6',
+    permission: 4,
   },
   {
     key: 'pending_list',
@@ -55,6 +104,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     description: 'Selalu membuka daftar transaksi yang sedang diparkir.',
     scope: 'Kasir',
     defaultCombo: 'Alt+P',
+    permission: 4,
   },
   {
     key: 'cash_drawer',
@@ -62,6 +112,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     description: 'Mengirim sinyal pembuka laci uang kasir secara manual.',
     scope: 'Kasir',
     defaultCombo: 'F7',
+    permission: 4,
   },
   {
     key: 'pay_alt',
@@ -69,6 +120,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     description: 'Tombol pintasan bayar kedua untuk memudahkan alur kasir.',
     scope: 'Kasir',
     defaultCombo: 'F8',
+    permission: 4,
   },
   {
     key: 'pay',
@@ -76,6 +128,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     description: 'Membuka modal pembayaran transaksi kasir.',
     scope: 'Kasir',
     defaultCombo: 'F9',
+    permission: 4,
   },
   {
     key: 'member_search',
@@ -83,27 +136,208 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     description: 'Memindahkan kursor ke kolom pencarian member / pelanggan.',
     scope: 'Kasir',
     defaultCombo: 'Alt+M',
+    permission: 4,
   },
+  {
+    key: 'quick_member',
+    label: 'Tambah Member Baru Cepat',
+    description: 'Membuka modal pendaftaran member baru langsung dari layar kasir.',
+    scope: 'Kasir',
+    defaultCombo: 'Alt+N',
+    permission: 4,
+  },
+  {
+    key: 'shift_report',
+    label: 'Riwayat & Reprint Struk',
+    description: 'Membuka rekap penjualan shift aktif dan cetak ulang struk.',
+    scope: 'Kasir',
+    defaultCombo: 'Alt+R',
+    permission: 4,
+  },
+  {
+    key: 'refund_struk',
+    label: 'Buka Refund / Retur Struk',
+    description: 'Membuka modal pencarian struk untuk refund / retur pelanggan.',
+    scope: 'Kasir',
+    defaultCombo: 'Alt+X',
+    permission: 4,
+  },
+  {
+    key: 'shift_toggle',
+    label: 'Buka / Tutup Shift Kasir',
+    description: 'Membuka modal buka shift jika belum aktif, atau tutup shift jika sedang aktif.',
+    scope: 'Kasir',
+    defaultCombo: 'Alt+S',
+    permission: 4,
+  },
+  {
+    key: 'customer_display',
+    label: 'Buka Layar Pelanggan',
+    description: 'Membuka popup jendela kedua Layar Pelanggan (Desktop / Web).',
+    scope: 'Kasir',
+    defaultCombo: 'Alt+L',
+    permission: 4,
+  },
+
+  // === PEMBAYARAN ===
   {
     key: 'toggle_receipt',
     label: 'Toggle Cetak Struk',
     description: 'Mengaktifkan / menonaktifkan cetak nota saat di layar pembayaran.',
     scope: 'Pembayaran',
     defaultCombo: 'F10',
+    permission: 4,
+  },
+  {
+    key: 'pay_cash',
+    label: 'Pilih Metode Tunai',
+    description: 'Langsung beralih ke tab pembayaran Tunai di modal pembayaran.',
+    scope: 'Pembayaran',
+    defaultCombo: 'Alt+1',
+    permission: 4,
+  },
+  {
+    key: 'pay_qris',
+    label: 'Pilih Metode QRIS',
+    description: 'Langsung beralih ke tab pembayaran QRIS jika aktif.',
+    scope: 'Pembayaran',
+    defaultCombo: 'Alt+2',
+    permission: 4,
+  },
+  {
+    key: 'pay_card',
+    label: 'Pilih Metode Kartu (Debit/Kredit)',
+    description: 'Langsung beralih ke tab pembayaran Kartu Debit / Kredit.',
+    scope: 'Pembayaran',
+    defaultCombo: 'Alt+3',
+    permission: 4,
+  },
+  {
+    key: 'pay_split',
+    label: 'Pilih Metode Split Payment',
+    description: 'Langsung beralih ke tab pembayaran gabungan (Split Payment).',
+    scope: 'Pembayaran',
+    defaultCombo: 'Alt+4',
+    permission: 4,
+  },
+
+  // === NAVIGASI GLOBAL ===
+  {
+    key: 'nav_dashboard',
+    label: 'Buka Dashboard',
+    description: 'Pindah cepat ke halaman Dashboard Analitik.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+D',
+    permission: 16,
+  },
+  {
+    key: 'nav_kasir',
+    label: 'Buka Kasir (PoS)',
+    description: 'Pindah cepat ke halaman transaksi Kasir.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+K',
+    permission: 4,
+  },
+  {
+    key: 'nav_barang',
+    label: 'Buka Daftar Barang',
+    description: 'Pindah cepat ke halaman manajemen Daftar Barang & Stok.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+B',
+    permission: 2,
+  },
+  {
+    key: 'nav_penjualan',
+    label: 'Buka Penjualan',
+    description: 'Pindah cepat ke riwayat Pembukuan Penjualan.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+J',
+    permission: 8,
+  },
+  {
+    key: 'nav_pengeluaran',
+    label: 'Buka Pengeluaran',
+    description: 'Pindah cepat ke halaman catatan Pengeluaran toko.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+E',
+    permission: 8,
+  },
+  {
+    key: 'nav_laporan',
+    label: 'Buka Laporan Keuangan',
+    description: 'Pindah cepat ke halaman Laporan Laba Rugi & Omzet.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+O',
+    permission: 8,
+  },
+  {
+    key: 'nav_member',
+    label: 'Buka Member & Poin',
+    description: 'Pindah cepat ke halaman manajemen Member & Poin.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+C',
+    permission: 8,
+  },
+  {
+    key: 'nav_users',
+    label: 'Buka Manajemen Users',
+    description: 'Pindah cepat ke halaman akun Admin, Karyawan & Staff.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+U',
+    permission: 1,
+  },
+  {
+    key: 'nav_settings',
+    label: 'Buka Pengaturan Sistem',
+    description: 'Pindah cepat ke halaman Pengaturan Toko, Struk, Printer & Shortcut.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Ctrl+,',
+    permission: 1,
+  },
+  {
+    key: 'shortcut_help',
+    label: 'Panduan Shortcut Cepat',
+    description: 'Menampilkan daftar lengkap tombol pintasan sesuai hak akses Anda.',
+    scope: 'Navigasi Global',
+    defaultCombo: 'Alt+H',
   },
 ];
 
 export const DEFAULT_SHORTCUTS: ShortcutMap = {
+  // Kasir
   search: 'F1',
   edit_qty: 'F2',
+  discount: 'F3',
   remove_item: 'F4',
+  void_cart: 'Alt+V',
   hold_pending: 'F6',
   pending_list: 'Alt+P',
   cash_drawer: 'F7',
   pay_alt: 'F8',
   pay: 'F9',
   member_search: 'Alt+M',
+  quick_member: 'Alt+N',
+  shift_report: 'Alt+R',
+  refund_struk: 'Alt+X',
+  shift_toggle: 'Alt+S',
+  customer_display: 'Alt+L',
+  // Pembayaran
   toggle_receipt: 'F10',
+  pay_cash: 'Alt+1',
+  pay_qris: 'Alt+2',
+  pay_card: 'Alt+3',
+  pay_split: 'Alt+4',
+  // Navigasi Global
+  nav_dashboard: 'Alt+D',
+  nav_kasir: 'Alt+K',
+  nav_barang: 'Alt+B',
+  nav_penjualan: 'Alt+J',
+  nav_pengeluaran: 'Alt+E',
+  nav_laporan: 'Alt+O',
+  nav_member: 'Alt+C',
+  nav_users: 'Alt+U',
+  nav_settings: 'Ctrl+,',
+  shortcut_help: 'Alt+H',
 };
 
 const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
@@ -116,6 +350,7 @@ function canonicalMainKey(raw: string): string {
   if (/^f([1-9]|1[0-2])$/i.test(trimmed)) return trimmed.toUpperCase();
   if (lower === 'space' || lower === 'spacebar' || trimmed === ' ') return 'Space';
   if (lower === 'plus' || lower === 'add' || lower === 'numpadadd' || trimmed === '+') return 'Plus';
+  if (lower === 'comma' || trimmed === ',') return ',';
   if (lower === 'del') return 'Delete';
   if (lower === 'ins') return 'Insert';
   if (lower === 'esc') return 'Escape';
@@ -124,7 +359,6 @@ function canonicalMainKey(raw: string): string {
 }
 
 function splitCombo(raw: string): string[] {
-  // Preserve trailing "+" or "++" (e.g., "Alt++") by tokenizing safely
   const replaced = raw.replace(/\+\+/g, '+Plus');
   const tokens = replaced.split('+').map((p) => p.trim()).filter(Boolean);
   if (tokens.length === 0 && raw.trim() === '+') return ['Plus'];
@@ -159,6 +393,7 @@ export function normalizeShortcutString(raw: unknown): string {
 function extractMainKeyFromEvent(e: KeyboardEvent): string {
   if (e.key === ' ' || e.code === 'Space') return 'Space';
   if (e.key === '+' || e.code === 'NumpadAdd') return 'Plus';
+  if (e.key === ',' || e.code === 'Comma') return ',';
   if (/^f([1-9]|1[0-2])$/i.test(e.key)) return e.key.toUpperCase();
   if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3);
   if (/^Digit[0-9]$/.test(e.code)) return e.code.slice(5);
@@ -176,8 +411,6 @@ export function formatKeyboardEventCombo(e: KeyboardEvent): string | null {
   const mainKey = extractMainKeyFromEvent(e);
   if (!mainKey) return null;
 
-  // Keep bare Escape / Enter / Tab / Arrow keys reserved for dialog/list navigation
-  // (with Ctrl or Alt they CAN still be used as shortcuts, e.g. Ctrl+Enter, Alt+ArrowLeft)
   if (!e.ctrlKey && !e.altKey && !e.shiftKey && RESERVED_BARE_KEYS.has(mainKey)) {
     return null;
   }
@@ -198,7 +431,6 @@ export function isPlainSingleKeyCombo(combo: string | undefined | null): boolean
   const hasCtrlOrAlt = parts.includes('Ctrl') || parts.includes('Alt');
   if (hasCtrlOrAlt) return false;
   const mainKey = parts[parts.length - 1];
-  // Function keys and editing/nav keys work even inside inputs unless noted
   if (/^F([1-9]|1[0-2])$/.test(mainKey)) return false;
   if (['Insert', 'Pause'].includes(mainKey)) return false;
   return true;

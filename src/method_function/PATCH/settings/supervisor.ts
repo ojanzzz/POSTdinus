@@ -20,7 +20,12 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response("Format JSON tidak valid", { status: 400 });
+    }
     const pin_enabled = body.pin_enabled ? "true" : "false";
     const pin_code = String(body.pin_code || "123456").trim();
     const pin_threshold = String(Math.max(0, Math.round(Number(body.pin_threshold) || 0)));

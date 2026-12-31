@@ -17,12 +17,20 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response("Format JSON tidak valid", { status: 400 });
+    }
     const now = Date.now();
+    const poinEnabled = Boolean(body.poin_enabled);
+    const poinPerRupiah = Math.max(100, Number(body.poin_per_rupiah) || 10000);
+    const nilaiTukarPoin = Math.max(1, Number(body.nilai_tukar_poin) || 500);
     const updates = [
-        { key: "poin_enabled", value: body.poin_enabled ? "true" : "false", type: "boolean" },
-        { key: "poin_per_rupiah", value: String(Math.max(100, Number(body.poin_per_rupiah) || 10000)), type: "number" },
-        { key: "nilai_tukar_poin", value: String(Math.max(1, Number(body.nilai_tukar_poin) || 500)), type: "number" }
+        { key: "poin_enabled", value: poinEnabled ? "true" : "false", type: "boolean" },
+        { key: "poin_per_rupiah", value: String(poinPerRupiah), type: "number" },
+        { key: "nilai_tukar_poin", value: String(nilaiTukarPoin), type: "number" }
     ];
 
     for (const u of updates) {
@@ -33,6 +41,16 @@ export default async function(req: Request, token: string) {
             await db.insert(settings).values({ section: "member", key: u.key, value: u.value, type: u.type, created_ms: now, modified_ms: now });
         }
     }
+
+    global.sse_clients.broadcast(JSON.stringify({
+        type: 5,
+        code: "UPDATE_MEMBER_SETTINGS",
+        data: {
+            poin_enabled: poinEnabled,
+            poin_per_rupiah: poinPerRupiah,
+            nilai_tukar_poin: nilaiTukarPoin
+        }
+    }));
 
     return new Response("", { status: 200 });
 }

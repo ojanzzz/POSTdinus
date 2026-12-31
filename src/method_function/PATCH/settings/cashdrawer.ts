@@ -35,7 +35,14 @@ export default async function(req: Request, token: string) {
     let bodyData: any = {};
     const contentType = req.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
-        bodyData = await req.json();
+        try {
+            bodyData = await req.json();
+        } catch {
+            return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+                status: 400,
+                headers: { "Content-Type": "application/json" }
+            });
+        }
     } else {
         const text = await req.text();
         const params = new URLSearchParams(text);

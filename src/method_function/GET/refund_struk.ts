@@ -58,6 +58,7 @@ export default async function(req: Request, url: URL, user_info: user_session_in
             satuan: barang.satuan,
             jumlah: penjualan_item.jumlah,
             harga_jual: penjualan_item.harga_jual,
+            total_harga_jual: penjualan_item.total_harga_jual,
         })
         .from(penjualan_item)
         .leftJoin(barang, eq(penjualan_item.barang_id, barang.id))
@@ -81,12 +82,15 @@ export default async function(req: Request, url: URL, user_info: user_session_in
 
     const enrichedItems = items.map((it: any) => {
         const refunded = refundedQtyMap[Number(it.barang_id)] || 0;
-        const unitPrice = Number(it.jumlah) > 0 ? Math.round(Number(it.harga_jual) / Number(it.jumlah)) : 0;
+        const origQty = Number(it.jumlah) || 0;
+        const unitPrice = origQty > 0 && Number(it.total_harga_jual) > 0
+            ? Math.round(Number(it.total_harga_jual) / origQty)
+            : Math.round(Number(it.harga_jual) || 0);
         return {
             ...it,
             harga_satuan: unitPrice,
             qty_sudah_refund: refunded,
-            qty_sisa: Math.max(0, Number((Number(it.jumlah) - refunded).toFixed(3))),
+            qty_sisa: Math.max(0, Number((origQty - refunded).toFixed(3))),
         };
     });
 

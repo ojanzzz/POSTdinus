@@ -9,6 +9,7 @@
   import { toast } from '../../stores/toast.svelte';
   import { sse } from '../../stores/sse.svelte';
   import { auth } from '../../stores/auth.svelte';
+  import { shortcutsStore } from '../../stores/shortcuts.svelte';
   import Button from '../../components/ui/Button.svelte';
   import Input from '../../components/ui/Input.svelte';
   import Card from '../../components/ui/Card.svelte';
@@ -364,6 +365,8 @@
   let shortcuts = $state<ShortcutMap>({ ...DEFAULT_SHORTCUTS });
   let initialShortcuts = $state<ShortcutMap>({ ...DEFAULT_SHORTCUTS });
   let capturingShortcutKey = $state<ShortcutActionKey | null>(null);
+  let shortcutScopeFilter = $state<'all' | 'Kasir' | 'Pembayaran' | 'Navigasi Global'>('all');
+  let shortcutSearchQuery = $state('');
   let isSavingShortcuts = $state(false);
   let shortcutsErrorMessage = $state<string | null>(null);
 
@@ -371,6 +374,19 @@
   const hasShortcutConflicts = $derived(Object.keys(shortcutConflicts).length > 0);
   const isShortcutsChanged = $derived(
     SHORTCUT_DEFINITIONS.some((def) => shortcuts[def.key] !== initialShortcuts[def.key])
+  );
+  const filteredShortcutDefinitions = $derived(
+    SHORTCUT_DEFINITIONS.filter((def) => {
+      if (shortcutScopeFilter !== 'all' && def.scope !== shortcutScopeFilter) return false;
+      const q = shortcutSearchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        def.label.toLowerCase().includes(q) ||
+        def.description.toLowerCase().includes(q) ||
+        def.scope.toLowerCase().includes(q) ||
+        formatShortcutDisplay(shortcuts[def.key]).toLowerCase().includes(q)
+      );
+    })
   );
 
   // QRIS form state
@@ -845,7 +861,8 @@
     try {
       await api.patch('/api/settings/shortcuts', { ...shortcuts });
       initialShortcuts = { ...shortcuts };
-      toast.success('Pengaturan tombol shortcut berhasil disimpan & disinkronkan ke Kasir!');
+      shortcutsStore.apply(shortcuts);
+      toast.success('Pengaturan tombol shortcut berhasil disimpan & disinkronkan ke seluruh layar!');
       return true;
     } catch (err: any) {
       shortcutsErrorMessage = err.message || 'Gagal menyimpan pengaturan shortcut.';
@@ -856,9 +873,14 @@
     }
   }
 
+  function setCapturingShortcut(key: ShortcutActionKey | null) {
+    capturingShortcutKey = key;
+    shortcutsStore.capturing = key !== null;
+  }
+
   function resetShortcutsToDefault() {
     shortcuts = { ...DEFAULT_SHORTCUTS };
-    capturingShortcutKey = null;
+    setCapturingShortcut(null);
     shortcutsErrorMessage = null;
     toast.info('Shortcut dikembalikan ke bawaan. Klik Simpan untuk menerapkan.');
   }
@@ -869,7 +891,7 @@
     e.stopPropagation();
 
     if (e.key === 'Escape') {
-      capturingShortcutKey = null;
+      setCapturingShortcut(null);
       return;
     }
 
@@ -880,7 +902,7 @@
     }
 
     shortcuts[capturingShortcutKey] = combo;
-    capturingShortcutKey = null;
+    setCapturingShortcut(null);
   }
 
   async function handleQrisImageUpload(e: Event) {
@@ -1152,7 +1174,8 @@
     });
   });
 
-  onDestroy(() => {
+    onDestroy(() => {
+    shortcutsStore.capturing = false;
     if (sseUnsub) sseUnsub();
     if (unsubUpdateProgress) unsubUpdateProgress();
   });
@@ -1237,7 +1260,7 @@
 
     <button
       type="button"
-      onclick={() => { activeTab = 'shortcuts'; capturingShortcutKey = null; }}
+      onclick={() => { activeTab = 'shortcuts'; setCapturingShortcut(null); }}
       class="flex items-center gap-2 px-3 sm:px-4 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer {activeTab === 'shortcuts' ? 'border-neutral-900 dark:border-neutral-100 text-neutral-900 dark:text-neutral-100' : 'border-transparent text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100'}"
     >
       <Keyboard class="w-3.5 h-3.5" />
@@ -1959,8 +1982,31 @@
           </div>
         {/if}
 
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            {#each ['all', 'Kasir', 'Pembayaran', 'Navigasi Global'] as const as scopeOpt}
+              <button
+                type="button"
+                onclick={() => (shortcutScopeFilter = scopeOpt)}
+                class="px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors cursor-pointer {shortcutScopeFilter === scopeOpt ? 'border-[var(--brand)] bg-[var(--brand)] text-white' : 'border-neutral-200 dark:border-neutral-800 bg-[var(--bg-subtle)] text-neutral-600 dark:text-neutral-300 hover:border-neutral-400'}"
+              >
+                {scopeOpt === 'all' ? `Semua (${SHORTCUT_DEFINITIONS.length})` : `${scopeOpt} (${SHORTCUT_DEFINITIONS.filter((d) => d.scope === scopeOpt).length})`}
+              </button>
+            {/each}
+          </div>
+          <div class="relative w-full sm:w-64">
+            <Search class="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              bind:value={shortcutSearchQuery}
+              placeholder="Cari aksi atau tombol..."
+              class="w-full h-8 pl-8 pr-3 rounded-md border border-neutral-300 dark:border-neutral-700 bg-[var(--bg-subtle)] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/25 focus:border-[var(--brand)]"
+            />
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {#each SHORTCUT_DEFINITIONS as def (def.key)}
+          {#each filteredShortcutDefinitions as def (def.key)}
             {@const currentCombo = shortcuts[def.key]}
             {@const isCapturing = capturingShortcutKey === def.key}
             {@const isConflict = Boolean(shortcutConflicts[currentCombo.toLowerCase()])}
@@ -1980,7 +2026,7 @@
               <div class="flex flex-col items-end gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onclick={() => (capturingShortcutKey = isCapturing ? null : def.key)}
+                  onclick={() => setCapturingShortcut(isCapturing ? null : def.key)}
                   class="min-w-[84px] h-8 px-2.5 rounded-md border text-xs font-mono font-bold transition-all cursor-pointer {isCapturing ? 'border-[var(--brand)] bg-[var(--brand)] text-white animate-pulse' : isConflict ? 'border-amber-500 text-amber-700 dark:text-amber-300 bg-amber-500/10' : 'border-neutral-300 dark:border-neutral-700 bg-[var(--bg-surface)] text-neutral-900 dark:text-neutral-100 hover:border-[var(--brand)]'}"
                   title={isCapturing ? 'Tekan kombinasi tombol baru atau Esc untuk batal' : 'Klik untuk mengubah tombol'}
                 >
@@ -1989,7 +2035,7 @@
                 {#if currentCombo !== def.defaultCombo}
                   <button
                     type="button"
-                    onclick={() => { shortcuts[def.key] = def.defaultCombo; if (capturingShortcutKey === def.key) capturingShortcutKey = null; }}
+                    onclick={() => { shortcuts[def.key] = def.defaultCombo; if (capturingShortcutKey === def.key) setCapturingShortcut(null); }}
                     class="text-[10px] text-neutral-500 hover:text-[var(--brand)] hover:underline cursor-pointer"
                   >
                     Default

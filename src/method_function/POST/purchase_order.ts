@@ -21,7 +21,12 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response("Format JSON tidak valid", { status: 400 });
+    }
     const action = String(body.action || "create");
     const date = global.date;
     const now = date.getTime();
@@ -211,6 +216,12 @@ export default async function(req: Request, token: string) {
 
             await trx.update(purchase_orders).set({ status: nextStatus, modified_ms: now }).where(eq(purchase_orders.id, po_id));
         });
+
+        global.sse_clients.broadcast(JSON.stringify({
+            type: 2,
+            code: "UPDATE_BARANG",
+            data: { source: "purchase_order", po_id }
+        }));
 
         return new Response(JSON.stringify({ success: true }), { status: 200, headers: { "Content-Type": "application/json" } });
     }

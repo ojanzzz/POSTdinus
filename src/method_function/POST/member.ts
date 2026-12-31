@@ -27,7 +27,15 @@ export default async function(req: Request, token: string) {
     }
 
     const isAdmin = Boolean(res_role.permission_level & (global.permissions.ADMINISTRATOR | global.permissions.MANAGE_PEMBUKUAN));
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const nama = String(body.nama || "").trim();
     const no_hp = normalizePhone(String(body.no_hp || ""));
     const nowDate = new Date();

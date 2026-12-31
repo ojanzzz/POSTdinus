@@ -50,6 +50,9 @@ export default async function(req: Request, token: string) {
     if (id === 1) return new Response("2", {status: 403}); // you can't edit default account!
 
     
+    if (new_password && new_password.length < 8) {
+        return new Response("Kata sandi baru minimal 8 karakter.", { status: 400 });
+    }
     if (new_password && new_password.length >= 8) new_password = get_password_hash_only(Bun.password.hashSync(new_password, {
             algorithm: "argon2id",
             timeCost: global.ph_timecost,

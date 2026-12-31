@@ -1,11 +1,17 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { onMount } from 'svelte';
   import Sidebar from './Sidebar.svelte';
   import Topbar from './Topbar.svelte';
+  import ShortcutHelpModal from './ShortcutHelpModal.svelte';
   import { ui } from '../../stores/ui.svelte';
   import { sse } from '../../stores/sse.svelte';
   import { router } from '../../stores/router.svelte';
   import { auth, Permissions } from '../../stores/auth.svelte';
+  import { dialog } from '../../stores/dialog.svelte';
+  import { toast } from '../../stores/toast.svelte';
+  import { shortcutsStore } from '../../stores/shortcuts.svelte';
+  import { matchesShortcut, isPlainSingleKeyCombo } from '../../utils/shortcuts';
   import { WifiOff, LayoutDashboard, ShoppingBag, Package, Menu } from 'lucide-svelte';
 
   interface Props {
@@ -19,7 +25,69 @@
   const isDashboardActive = $derived(currentPath === '/' || currentPath === '/dashboard');
   const isKasirActive = $derived(currentPath === '/kasir');
   const isBarangActive = $derived(currentPath.startsWith('/barang'));
+
+  onMount(() => {
+    shortcutsStore.init();
+  });
+
+  function handleGlobalShortcuts(e: KeyboardEvent) {
+    if (e.defaultPrevented || dialog.isOpen || shortcutsStore.capturing) return;
+    if (!auth.isAuthenticated) return;
+
+    const activeEl = document.activeElement as HTMLElement | null;
+    const isTypingInField = Boolean(
+      activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable ||
+          activeEl.closest('.cm-editor'))
+    );
+
+    const canFire = (combo: string) => {
+      if (isTypingInField && isPlainSingleKeyCombo(combo)) return false;
+      return matchesShortcut(e, combo);
+    };
+
+    const s = shortcutsStore.map;
+
+    if (canFire(s.shortcut_help)) {
+      e.preventDefault();
+      shortcutsStore.toggleHelp();
+      return;
+    }
+
+    if (isSseDown) return;
+
+    const navTargets: Array<{ combo: string; path: string; perm: number; label: string }> = [
+      { combo: s.nav_dashboard, path: '/', perm: Permissions.DASHBOARD, label: 'Dashboard' },
+      { combo: s.nav_kasir, path: '/kasir', perm: Permissions.KASIR, label: 'Kasir' },
+      { combo: s.nav_barang, path: '/barang/daftar_barang', perm: Permissions.MANAGE_BARANG, label: 'Daftar Barang' },
+      { combo: s.nav_penjualan, path: '/pembukuan/penjualan', perm: Permissions.MANAGE_PEMBUKUAN, label: 'Penjualan' },
+      { combo: s.nav_pengeluaran, path: '/pembukuan/pengeluaran', perm: Permissions.MANAGE_PEMBUKUAN, label: 'Pengeluaran' },
+      { combo: s.nav_laporan, path: '/pembukuan/laporan', perm: Permissions.MANAGE_PEMBUKUAN, label: 'Laporan' },
+      { combo: s.nav_member, path: '/member', perm: Permissions.MANAGE_PEMBUKUAN, label: 'Member & Poin' },
+      { combo: s.nav_users, path: '/users', perm: Permissions.ADMINISTRATOR, label: 'Users' },
+      { combo: s.nav_settings, path: '/settings', perm: Permissions.ADMINISTRATOR, label: 'Pengaturan' },
+    ];
+
+    for (const target of navTargets) {
+      if (canFire(target.combo)) {
+        e.preventDefault();
+        if (!auth.can(target.perm)) {
+          toast.warning(`Akun Anda tidak memiliki akses ke menu ${target.label}.`);
+          return;
+        }
+        shortcutsStore.closeHelp();
+        ui.closeMobileSidebar();
+        router.navigate(target.path);
+        return;
+      }
+    }
+  }
 </script>
+
+<svelte:window onkeydown={handleGlobalShortcuts} />
 
 <div class="min-h-screen flex bg-[var(--bg-canvas)] text-neutral-900 dark:text-neutral-100">
   <!-- Left Sidebar (fixed on desktop, off-canvas on mobile) -->
@@ -143,4 +211,6 @@
       </button>
     </div>
   </nav>
+
+  <ShortcutHelpModal />
 </div>

@@ -9,16 +9,40 @@ import { global } from "../../../global";
 import { user_session_interface } from "../../../user_session/user_session";
 
 export const DEFAULT_SHORTCUTS: Record<string, string> = {
+    // Kasir
     search: "F1",
     edit_qty: "F2",
+    discount: "F3",
     remove_item: "F4",
+    void_cart: "Alt+V",
     hold_pending: "F6",
     pending_list: "Alt+P",
     cash_drawer: "F7",
     pay_alt: "F8",
     pay: "F9",
     member_search: "Alt+M",
+    quick_member: "Alt+N",
+    shift_report: "Alt+R",
+    refund_struk: "Alt+X",
+    shift_toggle: "Alt+S",
+    customer_display: "Alt+L",
+    // Pembayaran
     toggle_receipt: "F10",
+    pay_cash: "Alt+1",
+    pay_qris: "Alt+2",
+    pay_card: "Alt+3",
+    pay_split: "Alt+4",
+    // Navigasi Global
+    nav_dashboard: "Alt+D",
+    nav_kasir: "Alt+K",
+    nav_barang: "Alt+B",
+    nav_penjualan: "Alt+J",
+    nav_pengeluaran: "Alt+E",
+    nav_laporan: "Alt+O",
+    nav_member: "Alt+C",
+    nav_users: "Alt+U",
+    nav_settings: "Ctrl+,",
+    shortcut_help: "Alt+H",
 };
 
 export default async function(req: Request, url: URL, user_info: user_session_interface) {

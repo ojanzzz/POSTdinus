@@ -17,7 +17,15 @@ export default async function(req: Request, token: string) {
         return new Response("0", { status: 403 });
     }
 
-    const body = await req.json();
+    let body: any;
+    try {
+        body = await req.json();
+    } catch {
+        return new Response(JSON.stringify({ message: "Format JSON tidak valid." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+        });
+    }
     const hutang_id = Number(body.hutang_id);
     const jumlah_bayar = Math.max(1, Math.round(Number(body.jumlah_bayar) || 0));
     const metode_bayar = String(body.metode_bayar || "cash");
